@@ -126,5 +126,5 @@ Fitur inti pertama: pengguna bisa mengambil foto/video berulang, memberi tag dan
   6. Hapus item di viewer, hapus momen dari menu.
 
 ## Lanjutan
-- Task 003: Alur B + tambah media ke momen yang ada + edit momen.
-- Task 004: Halaman diary (FR-11).
+- Task 004: Alur B + tambah media ke momen yang ada + edit momen.
+- Task berikutnya: Halaman diary (FR-11).

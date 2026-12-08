@@ -5,7 +5,9 @@ import 'package:video_player/video_player.dart';
 
 import '../../data/models.dart';
 import '../../data/repository.dart';
+import '../../app.dart';
 import '../../theme.dart';
+import 'media_tags_sheet.dart';
 
 /// Full-screen swipeable viewer for photos and videos.
 class MediaViewerScreen extends StatefulWidget {
@@ -29,6 +31,16 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  MediaItem? get _current =>
+      _items.isEmpty ? null : _items[_index.clamp(0, _items.length - 1)];
+
+  Future<void> _setCover() async {
+    final item = _current;
+    if (item?.momentId == null) return;
+    await MomentsRepository.instance.setCover(item!.momentId!, item.id);
+    showAppMessage('Sampul momen diperbarui');
   }
 
   Future<void> _delete() async {
@@ -69,11 +81,24 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
           title: Text('${_index + 1} / ${_items.length}',
               style: const TextStyle(fontSize: 16, color: Colors.white)),
           actions: [
-            IconButton(
-              tooltip: 'Hapus',
-              onPressed: _items.isEmpty ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
+            if (_current?.momentId != null)
+              IconButton(
+                tooltip: 'Tag',
+                onPressed: () => showMediaTagsSheet(context, _current!.id),
+                icon: const Icon(Icons.sell_outlined),
+              ),
+            if (_current != null)
+              PopupMenuButton<String>(
+                tooltip: 'Lainnya',
+                onSelected: (v) => v == 'cover' ? _setCover() : _delete(),
+                itemBuilder: (_) => [
+                  if (_current!.momentId != null &&
+                      _current!.type == MediaType.photo)
+                    const PopupMenuItem(
+                        value: 'cover', child: Text('Jadikan sampul momen')),
+                  const PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                ],
+              ),
           ],
         ),
         body: PageView.builder(

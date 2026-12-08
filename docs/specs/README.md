@@ -8,6 +8,7 @@ Satu dokumen per task pengerjaan. Penomoran berurutan.
 | [001](001-android-app-icon.md) | Ikon aplikasi & splash Android | Selesai (build belum diverifikasi) |
 | [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Selesai (build & test belum diverifikasi) |
 | [003](003-ci-android-build.md) | CI build Android di GitHub Actions | Selesai (aktif setelah push) |
+| [004](004-moment-first-and-edit.md) | Alur B, tambah media ke momen, edit momen | Selesai (build & test via CI) |
 
 ## Template
 ```markdown

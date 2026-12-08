@@ -1,171 +1,115 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/tag_normalizer.dart';
 import '../../data/repository.dart';
+import '../../widgets/tag_editor.dart';
+import 'capture_flow.dart';
 import 'moment_step_screen.dart';
 
 /// Step 3: tags for the whole draft batch (mandatory, min. 1).
+/// With [targetMomentId] (adding to an existing moment) the batch is saved
+/// directly; otherwise the moment step follows.
 class TagStepScreen extends StatefulWidget {
-  const TagStepScreen({super.key, required this.itemCount});
+  const TagStepScreen({
+    super.key,
+    required this.itemCount,
+    this.initialTags = const [],
+    this.targetMomentId,
+    this.targetLabel,
+  });
 
   final int itemCount;
+  final List<String> initialTags;
+  final int? targetMomentId;
+  final String? targetLabel;
 
   @override
   State<TagStepScreen> createState() => _TagStepScreenState();
 }
 
 class _TagStepScreenState extends State<TagStepScreen> {
-  final _repo = MomentsRepository.instance;
-  final _controller = TextEditingController();
-  final _focus = FocusNode();
-  final List<String> _tags = [];
-  List<String> _suggestions = [];
-  int _query = 0;
+  late final _tags = TagEditorController(widget.initialTags);
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_refreshSuggestions);
-    _refreshSuggestions();
+    _tags.addListener(_changed);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    _focus.dispose();
+    _tags.removeListener(_changed);
+    _tags.dispose();
     super.dispose();
   }
 
-  String get _pending => normalizeTag(_controller.text);
+  void _changed() => setState(() {});
 
-  Future<void> _refreshSuggestions() async {
-    final id = ++_query;
-    final result = await _repo.suggestTags(_controller.text);
-    if (!mounted || id != _query) return;
-    setState(() =>
-        _suggestions = result.where((t) => !_tags.contains(t)).toList());
-  }
+  bool get _isDirectSave => widget.targetMomentId != null;
 
-  void _add(String raw) {
-    final tag = normalizeTag(raw);
-    if (tag.isEmpty) return;
-    setState(() {
-      if (!_tags.contains(tag)) _tags.add(tag);
-    });
-    _controller.clear();
-    _focus.requestFocus();
-  }
-
-  void _remove(String tag) {
-    setState(() => _tags.remove(tag));
-    _refreshSuggestions();
-  }
-
-  bool get _canContinue => _tags.isNotEmpty || _pending.isNotEmpty;
-
-  void _continue() {
-    if (_pending.isNotEmpty) _add(_pending);
-    if (_tags.isEmpty) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => MomentStepScreen(
-          itemCount: widget.itemCount, tags: List.unmodifiable(_tags)),
-    ));
+  Future<void> _continue() async {
+    final tags = _tags.effectiveTags;
+    if (tags.isEmpty || _saving) return;
+    if (!_isDirectSave) {
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) =>
+            MomentStepScreen(itemCount: widget.itemCount, tags: tags),
+      ));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await MomentsRepository.instance
+          .commitDraft(tags: tags, existingMomentId: widget.targetMomentId);
+      if (!mounted) return;
+      finishCaptureFlow(context,
+          message: '${widget.itemCount} item ditambahkan');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final pending = _pending;
-    final showCreate = pending.isNotEmpty &&
-        !_tags.contains(pending) &&
-        !_suggestions.contains(pending);
+    final subtitle = widget.targetLabel == null
+        ? 'Untuk ${widget.itemCount} item. Huruf kecil, angka, dan tanda hubung.'
+        : 'Untuk ${widget.itemCount} item baru di ${widget.targetLabel}.';
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text('Tag',
-                  style: Theme.of(context).textTheme.headlineMedium),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                'Untuk ${widget.itemCount} item. Huruf kecil, angka, dan tanda hubung.',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-            ),
-            const SizedBox(height: 20),
-            if (_tags.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in _tags)
-                      InputChip(
-                        label: Text(t),
-                        onDeleted: () => _remove(t),
-                        deleteButtonTooltipMessage: 'Hapus tag $t',
-                      ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                autofocus: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.done,
-                inputFormatters: [
-                  TextInputFormatter.withFunction((oldValue, newValue) {
-                    final text = normalizeTagWhileTyping(newValue.text);
-                    return TextEditingValue(
-                      text: text,
-                      selection: TextSelection.collapsed(offset: text.length),
-                    );
-                  }),
-                ],
-                decoration: const InputDecoration(
-                  hintText: 'mis. liburan-bali',
-                  labelText: 'Tambah tag',
-                ),
-                onSubmitted: (v) => v.isEmpty ? _continue() : _add(v),
-              ),
-            ),
-            const SizedBox(height: 8),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
-                  if (showCreate)
-                    ListTile(
-                      leading: const Icon(Icons.add),
-                      title: Text('Buat tag "$pending"'),
-                      onTap: () => _add(pending),
-                    ),
-                  for (final s in _suggestions)
-                    ListTile(
-                      leading: Icon(Icons.sell_outlined,
-                          color: scheme.onSurfaceVariant),
-                      title: Text(s),
-                      onTap: () => _add(s),
-                    ),
+                  Text('Tag',
+                      style: Theme.of(context).textTheme.headlineMedium),
+                  const SizedBox(height: 4),
+                  Text(subtitle,
+                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: 20),
+                  TagEditor(
+                    controller: _tags,
+                    autofocus: widget.initialTags.isEmpty,
+                    onSubmitEmpty: _continue,
+                    maxSuggestions: 8,
+                  ),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FilledButton(
-                onPressed: _canContinue ? _continue : null,
-                child: const Text('Lanjut'),
+                onPressed: _tags.hasAny && !_saving ? _continue : null,
+                child: Text(_isDirectSave
+                    ? (_saving ? 'Menyimpan…' : 'Simpan')
+                    : 'Lanjut'),
               ),
             ),
           ],

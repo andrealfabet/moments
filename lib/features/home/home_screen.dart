@@ -6,8 +6,9 @@ import '../../data/repository.dart';
 import '../../theme.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/media_thumb.dart';
-import '../capture/capture_screen.dart';
+import '../capture/capture_flow.dart';
 import '../moment/moment_detail_screen.dart';
+import '../moment/new_moment_screen.dart';
 import '../tag/tag_detail_screen.dart';
 
 enum _HomeView { moments, tags }
@@ -46,8 +47,10 @@ class _HomeScreenState extends State<HomeScreen> {
         draftCount: (await _repo.draftItems()).length,
       );
 
-  void _openCapture() => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const CaptureScreen()));
+  void _openCapture() => openCapture(context);
+
+  void _openNewMoment() => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const NewMomentScreen()));
 
   Future<void> _confirmDiscardDraft(int count) async {
     final ok = await showDialog<bool>(
@@ -79,11 +82,23 @@ class _HomeScreenState extends State<HomeScreen> {
             final data = snap.data;
             return CustomScrollView(
               slivers: [
-                const SliverPadding(
-                  padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
                   sliver: SliverToBoxAdapter(
-                    child: Align(
-                        alignment: Alignment.centerLeft, child: BrandLockup()),
+                    child: Row(children: [
+                      const BrandLockup(),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _openNewMoment,
+                        icon: const Icon(Icons.add, size: 20),
+                        label: const Text('Buat momen'),
+                        style: TextButton.styleFrom(
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onSurface,
+                          minimumSize: const Size(0, 48),
+                        ),
+                      ),
+                    ]),
                   ),
                 ),
                 SliverToBoxAdapter(

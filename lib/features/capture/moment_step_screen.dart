@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
+import 'capture_flow.dart';
 
 /// Step 4: choose an existing moment or create one (mandatory),
 /// then save the whole draft batch (Step 5).
@@ -87,8 +87,8 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
         newMomentDate: _selected == null ? _newDate : null,
       );
       if (!mounted) return;
-      Navigator.of(context).popUntil((r) => r.isFirst);
-      showAppMessage('${widget.itemCount} item tersimpan ke "$name"');
+      finishCaptureFlow(context,
+          message: '${widget.itemCount} item tersimpan ke "$name"');
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);

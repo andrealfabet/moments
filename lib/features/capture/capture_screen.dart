@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
 import '../../widgets/media_thumb.dart';
+import 'capture_flow.dart';
 import 'tag_step_screen.dart';
 
 enum _Mode { photo, video }
@@ -15,7 +16,10 @@ enum _Mode { photo, video }
 /// Repeated capture into one draft batch (REQUIREMENTS 5.1, Langkah 2 + 5.3).
 /// Every shot is saved to local storage immediately as a draft item.
 class CaptureScreen extends StatefulWidget {
-  const CaptureScreen({super.key});
+  const CaptureScreen({super.key, this.target});
+
+  /// Where the batch goes; `null` = ask tags + moment afterwards (Alur A).
+  final CaptureTarget? target;
 
   @override
   State<CaptureScreen> createState() => _CaptureScreenState();
@@ -185,8 +189,42 @@ class _CaptureScreenState extends State<CaptureScreen>
   Future<void> _finish() async {
     if (_recording) await _stopVideo();
     if (!mounted || _drafts.isEmpty) return;
+    final target = widget.target;
+    final count = _drafts.length;
+
+    // Alur B: everything is known, save directly.
+    if (target != null && target.tags != null) {
+      setState(() => _busy = true);
+      try {
+        final id = await _repo.commitDraft(
+          tags: target.tags!,
+          newMomentName: target.newName,
+          newMomentDate: target.newDate,
+        );
+        if (!mounted) return;
+        finishCaptureFlow(context,
+            message: '$count item tersimpan ke "${target.newName}"',
+            openMomentId: id);
+      } catch (_) {
+        if (mounted) setState(() => _busy = false);
+        _toast('Gagal menyimpan. Coba lagi.');
+      }
+      return;
+    }
+
+    // Existing moment (5.4): ask tags, pre-filled with the moment's last tags.
+    final initialTags = target?.momentId == null
+        ? const <String>[]
+        : await _repo.lastTagsOfMoment(target!.momentId!);
+    if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => TagStepScreen(itemCount: _drafts.length)));
+      builder: (_) => TagStepScreen(
+        itemCount: count,
+        initialTags: initialTags,
+        targetMomentId: target?.momentId,
+        targetLabel: target?.label,
+      ),
+    ));
     // Back from the tag step without saving: refresh in case items changed.
     _loadDrafts();
   }
@@ -208,6 +246,7 @@ class _CaptureScreenState extends State<CaptureScreen>
           child: Column(
             children: [
               _TopBar(
+                targetLabel: widget.target?.label,
                 recording: _recording,
                 elapsed: _elapsedLabel,
                 onClose: () => Navigator.of(context).maybePop(),
@@ -305,9 +344,14 @@ class _CaptureScreenState extends State<CaptureScreen>
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar(
-      {required this.recording, required this.elapsed, required this.onClose});
+  const _TopBar({
+    required this.targetLabel,
+    required this.recording,
+    required this.elapsed,
+    required this.onClose,
+  });
 
+  final String? targetLabel;
   final bool recording;
   final String elapsed;
   final VoidCallback onClose;
@@ -323,22 +367,33 @@ class _TopBar extends StatelessWidget {
             onPressed: onClose,
             icon: const Icon(Icons.close, color: Colors.white),
           ),
-          const Spacer(),
-          if (recording)
-            Row(children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                    color: AppColors.accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Text(elapsed,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-            ]),
-          const Spacer(),
+          Expanded(
+            child: Center(
+              child: recording
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                            color: AppColors.accent, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(elapsed,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontFeatures: [FontFeature.tabularFigures()])),
+                    ])
+                  : targetLabel == null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          'Ke: $targetLabel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 14),
+                        ),
+            ),
+          ),
           const SizedBox(width: 48),
         ],
       ),

@@ -4,7 +4,9 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
+import '../capture/capture_flow.dart';
 import '../tag/tag_detail_screen.dart';
+import 'edit_moment_screen.dart';
 
 class MomentDetailScreen extends StatefulWidget {
   const MomentDetailScreen({super.key, required this.momentId});
@@ -78,8 +80,13 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
               if (data != null)
                 PopupMenuButton<String>(
                   tooltip: 'Lainnya',
-                  onSelected: (_) => _delete(data.moment),
+                  onSelected: (v) => v == 'edit'
+                      ? Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) =>
+                              EditMomentScreen(moment: data.moment)))
+                      : _delete(data.moment),
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit momen')),
                     PopupMenuItem(value: 'delete', child: Text('Hapus momen')),
                   ],
                 ),
@@ -103,6 +110,27 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                             Text(
                               '${formatMomentDate(data.moment.dateKey)} · ${data.media.length} item',
                               style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 16),
+                            OutlinedButton.icon(
+                              onPressed: () => openCapture(
+                                context,
+                                target: CaptureTarget.existing(
+                                  momentId: data.moment.id,
+                                  label: momentLabel(
+                                      data.moment.name, data.moment.dateKey),
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: scheme.onSurface,
+                                side: BorderSide(color: scheme.outline),
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.add_a_photo_outlined,
+                                  size: 20),
+                              label: const Text('Tambah media'),
                             ),
                             if (data.tags.isNotEmpty) ...[
                               const SizedBox(height: 16),

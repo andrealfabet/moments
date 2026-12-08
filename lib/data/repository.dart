@@ -10,6 +10,13 @@ import '../core/tag_normalizer.dart';
 import 'database.dart';
 import 'models.dart';
 
+/// Another moment already uses the requested name + date.
+class MomentConflict implements Exception {
+  const MomentConflict(this.existing);
+
+  final Moment existing;
+}
+
 /// Single entry point to local data (SQLite + media files).
 /// Screens listen to [revision] and reload when it changes.
 class MomentsRepository {
@@ -341,6 +348,112 @@ class MomentsRepository {
       group.items.add(MediaItem.fromRow(r));
     }
     return groups.values.toList();
+  }
+
+  /// Existing moment with the same name + date, if any (case-insensitive).
+  Future<Moment?> findMoment(String name, DateTime date) async {
+    final db = await _database;
+    final rows = await db.query('moments',
+        where: 'name_key = ? AND moment_date = ?',
+        whereArgs: [name.trim().toLowerCase(), toDateKey(date)]);
+    return rows.isEmpty ? null : Moment.fromRow(rows.first);
+  }
+
+  /// Tags of the most recently added media in a moment (default tags when
+  /// adding a new batch to it — REQUIREMENTS 5.4).
+  Future<List<String>> lastTagsOfMoment(int momentId) async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT t.name FROM tags t
+      JOIN media_tags mt ON mt.tag_id = t.id
+      WHERE mt.media_id = (SELECT id FROM media WHERE moment_id = ?
+                           ORDER BY created_at DESC, id DESC LIMIT 1)
+      ORDER BY t.name''', [momentId]);
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  Future<List<String>> tagsOfMedia(int mediaId) async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT t.name FROM tags t JOIN media_tags mt ON mt.tag_id = t.id
+      WHERE mt.media_id = ? ORDER BY t.name''', [mediaId]);
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  // ---------------------------------------------------------------- edits
+
+  /// Renames / re-dates a moment.
+  /// Throws [MomentConflict] when another moment already has name + date.
+  Future<void> updateMoment(int momentId,
+      {required String name, required DateTime date}) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Moment name is required');
+    final other = await findMoment(clean, date);
+    if (other != null && other.id != momentId) throw MomentConflict(other);
+    final db = await _database;
+    await db.update(
+      'moments',
+      {
+        'name': clean,
+        'name_key': clean.toLowerCase(),
+        'moment_date': toDateKey(date),
+        'updated_at': _now,
+      },
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    _changed();
+  }
+
+  /// Moves all media of [fromId] into [intoId] and deletes [fromId].
+  Future<void> mergeMoments({required int fromId, required int intoId}) async {
+    if (fromId == intoId) return;
+    final db = await _database;
+    await db.transaction((txn) async {
+      final maxSort = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+              [intoId])) ??
+          -1;
+      await txn.rawUpdate(
+        'UPDATE media SET moment_id = ?, sort_order = sort_order + ? WHERE moment_id = ?',
+        [intoId, maxSort + 1, fromId],
+      );
+      await txn.delete('moments', where: 'id = ?', whereArgs: [fromId]);
+      await txn.rawUpdate('''
+        UPDATE moments SET updated_at = ?,
+          cover_media_id = COALESCE(cover_media_id,
+            (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1))
+        WHERE id = ?''', [_now, intoId, intoId]);
+    });
+    _changed();
+  }
+
+  Future<void> setCover(int momentId, int mediaId) async {
+    final db = await _database;
+    await db.update('moments', {'cover_media_id': mediaId, 'updated_at': _now},
+        where: 'id = ?', whereArgs: [momentId]);
+    _changed();
+  }
+
+  /// Replaces the tags of one media item (min. 1 tag).
+  Future<void> setMediaTags(int mediaId, List<String> tags) async {
+    final clean = tags.map(normalizeTag).where((t) => t.isNotEmpty).toSet();
+    if (clean.isEmpty) throw ArgumentError('At least one tag is required');
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete('media_tags', where: 'media_id = ?', whereArgs: [mediaId]);
+      for (final tag in clean) {
+        await txn.insert('tags', {'name': tag},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        final row = await txn.query('tags',
+            columns: ['id'], where: 'name = ?', whereArgs: [tag]);
+        await txn.insert(
+            'media_tags', {'media_id': mediaId, 'tag_id': row.first['id']});
+      }
+      await txn.rawDelete(
+          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+    });
+    _changed();
   }
 
   // -------------------------------------------------------------- deletes
