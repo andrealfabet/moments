@@ -76,3 +76,8 @@ Help users start decorating a page quickly with ready-made layouts, and save/sha
   3. Template toolbar → 3-photo collage → added below, the page scrolls automatically.
   4. Select a photo → Replace photo → the photo changes, the shape stays.
   5. Export → full preview without selection lines → Save → it is in the gallery album "moments" → Share → the share sheet appears.
+
+## Fix history
+| Date | Problem | Fix |
+|---|---|---|
+| 2026-12-08 | CI release build failed in `:app:processReleaseMainManifest`: the app declares `WRITE_EXTERNAL_STORAGE` with `maxSdkVersion="29"`, `camera_android_camerax` declares it with `28` → manifest merger conflict | `tools:replace="android:maxSdkVersion"` on the app's permission (keeps 29 so saving to the gallery works on Android 10) |
