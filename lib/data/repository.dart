@@ -109,7 +109,11 @@ class MomentsRepository {
 
   Future<void> removeDraftItem(MediaItem item) async {
     final db = await _database;
-    await db.delete('media', where: 'id = ? AND is_draft = 1', whereArgs: [item.id]);
+    await db.delete(
+      'media',
+      where: 'id = ? AND is_draft = 1',
+      whereArgs: [item.id],
+    );
     await _deleteFile(item.path);
     _changed();
   }
@@ -167,19 +171,32 @@ class MomentsRepository {
 
       final tagIds = <int>[];
       for (final tag in cleanTags) {
-        await txn.insert('tags', {'name': tag},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
-        final row = await txn.query('tags',
-            columns: ['id'], where: 'name = ?', whereArgs: [tag]);
+        await txn.insert('tags', {
+          'name': tag,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        final row = await txn.query(
+          'tags',
+          columns: ['id'],
+          where: 'name = ?',
+          whereArgs: [tag],
+        );
         tagIds.add(row.first['id'] as int);
       }
 
-      final maxSort = Sqflite.firstIntValue(await txn.rawQuery(
+      final maxSort =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
               'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
-              [momentId])) ??
+              [momentId],
+            ),
+          ) ??
           -1;
-      final drafts = await txn.query('media',
-          columns: ['id'], where: 'is_draft = 1', orderBy: 'captured_at, id');
+      final drafts = await txn.query(
+        'media',
+        columns: ['id'],
+        where: 'is_draft = 1',
+        orderBy: 'captured_at, id',
+      );
       var sort = maxSort + 1;
       for (final row in drafts) {
         final mediaId = row['id'] as int;
@@ -190,18 +207,23 @@ class MomentsRepository {
           whereArgs: [mediaId],
         );
         for (final tagId in tagIds) {
-          await txn.insert('media_tags', {'media_id': mediaId, 'tag_id': tagId},
-              conflictAlgorithm: ConflictAlgorithm.ignore);
+          await txn.insert('media_tags', {
+            'media_id': mediaId,
+            'tag_id': tagId,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       }
 
-      await txn.rawUpdate('''
+      await txn.rawUpdate(
+        '''
         UPDATE moments SET updated_at = ?,
           cover_media_id = COALESCE(cover_media_id,
             (SELECT id FROM media WHERE moment_id = ? AND type = 'photo'
              ORDER BY sort_order LIMIT 1),
             (SELECT id FROM media WHERE moment_id = ? ORDER BY sort_order LIMIT 1))
-        WHERE id = ?''', [now, momentId, momentId, momentId]);
+        WHERE id = ?''',
+        [now, momentId, momentId, momentId],
+      );
       return momentId;
     });
     _changed();
@@ -216,20 +238,25 @@ class MomentsRepository {
     final db = await _database;
     final q = normalizeTag(query);
     if (q.isEmpty) {
-      final rows = await db.rawQuery('''
+      final rows = await db.rawQuery(
+        '''
         SELECT t.name FROM tags t
         JOIN media_tags mt ON mt.tag_id = t.id
         JOIN media m ON m.id = mt.media_id
-        GROUP BY t.id ORDER BY MAX(m.created_at) DESC LIMIT ?''', [limit]);
+        GROUP BY t.id ORDER BY MAX(m.created_at) DESC LIMIT ?''',
+        [limit],
+      );
       return rows.map((r) => r['name'] as String).toList();
     }
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT t.name, COUNT(mt.media_id) AS uses,
         CASE WHEN t.name LIKE ? THEN 0 ELSE 1 END AS rank
       FROM tags t LEFT JOIN media_tags mt ON mt.tag_id = t.id
       WHERE t.name LIKE ?
       GROUP BY t.id ORDER BY rank, uses DESC, t.name LIMIT ?''',
-        ['$q%', '%$q%', limit]);
+      ['$q%', '%$q%', limit],
+    );
     return rows.map((r) => r['name'] as String).toList();
   }
 
@@ -259,14 +286,16 @@ class MomentsRepository {
       LEFT JOIN media c ON c.id = mo.cover_media_id
       ORDER BY mo.moment_date DESC, mo.updated_at DESC''');
     return rows
-        .map((r) => MomentSummary(
-              moment: Moment.fromRow(r),
-              mediaCount: r['media_count'] as int,
-              coverPath: r['cover_path'] as String?,
-              coverType: r['cover_type'] == null
-                  ? null
-                  : MediaType.fromName(r['cover_type'] as String),
-            ))
+        .map(
+          (r) => MomentSummary(
+            moment: Moment.fromRow(r),
+            mediaCount: r['media_count'] as int,
+            coverPath: r['cover_path'] as String?,
+            coverType: r['cover_type'] == null
+                ? null
+                : MediaType.fromName(r['cover_type'] as String),
+          ),
+        )
         .toList();
   }
 
@@ -286,14 +315,16 @@ class MomentsRepository {
       GROUP BY t.id
       ORDER BY MAX(m.created_at) DESC''');
     return rows
-        .map((r) => TagSummary(
-              name: r['name'] as String,
-              mediaCount: r['media_count'] as int,
-              coverPath: r['cover_path'] as String?,
-              coverType: r['cover_type'] == null
-                  ? null
-                  : MediaType.fromName(r['cover_type'] as String),
-            ))
+        .map(
+          (r) => TagSummary(
+            name: r['name'] as String,
+            mediaCount: r['media_count'] as int,
+            coverPath: r['cover_path'] as String?,
+            coverType: r['cover_type'] == null
+                ? null
+                : MediaType.fromName(r['cover_type'] as String),
+          ),
+        )
         .toList();
   }
 
@@ -305,26 +336,34 @@ class MomentsRepository {
 
   Future<List<MediaItem>> mediaOfMoment(int momentId) async {
     final db = await _database;
-    final rows = await db.query('media',
-        where: 'moment_id = ?', whereArgs: [momentId], orderBy: 'sort_order, id');
+    final rows = await db.query(
+      'media',
+      where: 'moment_id = ?',
+      whereArgs: [momentId],
+      orderBy: 'sort_order, id',
+    );
     return rows.map(MediaItem.fromRow).toList();
   }
 
   Future<List<String>> tagsOfMoment(int momentId) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT t.name, COUNT(*) AS uses FROM tags t
       JOIN media_tags mt ON mt.tag_id = t.id
       JOIN media m ON m.id = mt.media_id
       WHERE m.moment_id = ?
-      GROUP BY t.id ORDER BY uses DESC, t.name''', [momentId]);
+      GROUP BY t.id ORDER BY uses DESC, t.name''',
+      [momentId],
+    );
     return rows.map((r) => r['name'] as String).toList();
   }
 
   /// All media with [tag], grouped by their moment (newest moment first).
   Future<List<MomentGroup>> mediaByTag(String tag) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT m.*, mo.id AS mo_id, mo.name AS mo_name, mo.moment_date AS mo_date,
         mo.created_at AS mo_created, mo.cover_media_id AS mo_cover
       FROM media m
@@ -332,7 +371,9 @@ class MomentsRepository {
       JOIN tags t ON t.id = mt.tag_id
       JOIN moments mo ON mo.id = m.moment_id
       WHERE t.name = ? AND m.is_draft = 0
-      ORDER BY mo.moment_date DESC, mo.id, m.sort_order''', [tag]);
+      ORDER BY mo.moment_date DESC, mo.id, m.sort_order''',
+      [tag],
+    );
     final groups = <int, MomentGroup>{};
     for (final r in rows) {
       final momentId = r['mo_id'] as int;
@@ -357,9 +398,11 @@ class MomentsRepository {
   /// Existing moment with the same name + date, if any (case-insensitive).
   Future<Moment?> findMoment(String name, DateTime date) async {
     final db = await _database;
-    final rows = await db.query('moments',
-        where: 'name_key = ? AND moment_date = ?',
-        whereArgs: [name.trim().toLowerCase(), toDateKey(date)]);
+    final rows = await db.query(
+      'moments',
+      where: 'name_key = ? AND moment_date = ?',
+      whereArgs: [name.trim().toLowerCase(), toDateKey(date)],
+    );
     return rows.isEmpty ? null : Moment.fromRow(rows.first);
   }
 
@@ -367,20 +410,26 @@ class MomentsRepository {
   /// adding a new batch to it — REQUIREMENTS 5.4).
   Future<List<String>> lastTagsOfMoment(int momentId) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT t.name FROM tags t
       JOIN media_tags mt ON mt.tag_id = t.id
       WHERE mt.media_id = (SELECT id FROM media WHERE moment_id = ?
                            ORDER BY created_at DESC, id DESC LIMIT 1)
-      ORDER BY t.name''', [momentId]);
+      ORDER BY t.name''',
+      [momentId],
+    );
     return rows.map((r) => r['name'] as String).toList();
   }
 
   Future<List<String>> tagsOfMedia(int mediaId) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT t.name FROM tags t JOIN media_tags mt ON mt.tag_id = t.id
-      WHERE mt.media_id = ? ORDER BY t.name''', [mediaId]);
+      WHERE mt.media_id = ? ORDER BY t.name''',
+      [mediaId],
+    );
     return rows.map((r) => r['name'] as String).toList();
   }
 
@@ -388,8 +437,11 @@ class MomentsRepository {
 
   /// Renames / re-dates a moment.
   /// Throws [MomentConflict] when another moment already has name + date.
-  Future<void> updateMoment(int momentId,
-      {required String name, required DateTime date}) async {
+  Future<void> updateMoment(
+    int momentId, {
+    required String name,
+    required DateTime date,
+  }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Moment name is required');
     final other = await findMoment(clean, date);
@@ -414,36 +466,61 @@ class MomentsRepository {
     if (fromId == intoId) return;
     final db = await _database;
     await db.transaction((txn) async {
-      final maxSort = Sqflite.firstIntValue(await txn.rawQuery(
+      final maxSort =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
               'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
-              [intoId])) ??
+              [intoId],
+            ),
+          ) ??
           -1;
       await txn.rawUpdate(
         'UPDATE media SET moment_id = ?, sort_order = sort_order + ? WHERE moment_id = ?',
         [intoId, maxSort + 1, fromId],
       );
-      await txn.rawUpdate('UPDATE voice_notes SET moment_id = ? WHERE moment_id = ?',
-          [intoId, fromId]);
-      final notes = await txn.query('moments',
-          columns: ['id', 'notes'], where: 'id IN (?, ?)', whereArgs: [intoId, fromId]);
+      await txn.rawUpdate(
+        'UPDATE voice_notes SET moment_id = ? WHERE moment_id = ?',
+        [intoId, fromId],
+      );
+      final notes = await txn.query(
+        'moments',
+        columns: ['id', 'notes'],
+        where: 'id IN (?, ?)',
+        whereArgs: [intoId, fromId],
+      );
       String? notesOf(int id) =>
-          notes.firstWhere((r) => r['id'] == id, orElse: () => const {})['notes'] as String?;
-      await txn.update('moments', {'notes': mergeNotesJson(notesOf(intoId), notesOf(fromId))},
-          where: 'id = ?', whereArgs: [intoId]);
+          notes.firstWhere(
+                (r) => r['id'] == id,
+                orElse: () => const {},
+              )['notes']
+              as String?;
+      await txn.update(
+        'moments',
+        {'notes': mergeNotesJson(notesOf(intoId), notesOf(fromId))},
+        where: 'id = ?',
+        whereArgs: [intoId],
+      );
       await txn.delete('moments', where: 'id = ?', whereArgs: [fromId]);
-      await txn.rawUpdate('''
+      await txn.rawUpdate(
+        '''
         UPDATE moments SET updated_at = ?,
           cover_media_id = COALESCE(cover_media_id,
             (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1))
-        WHERE id = ?''', [_now, intoId, intoId]);
+        WHERE id = ?''',
+        [_now, intoId, intoId],
+      );
     });
     _changed();
   }
 
   Future<void> setCover(int momentId, int mediaId) async {
     final db = await _database;
-    await db.update('moments', {'cover_media_id': mediaId, 'updated_at': _now},
-        where: 'id = ?', whereArgs: [momentId]);
+    await db.update(
+      'moments',
+      {'cover_media_id': mediaId, 'updated_at': _now},
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
     _changed();
   }
 
@@ -453,17 +530,29 @@ class MomentsRepository {
     if (clean.isEmpty) throw ArgumentError('At least one tag is required');
     final db = await _database;
     await db.transaction((txn) async {
-      await txn.delete('media_tags', where: 'media_id = ?', whereArgs: [mediaId]);
+      await txn.delete(
+        'media_tags',
+        where: 'media_id = ?',
+        whereArgs: [mediaId],
+      );
       for (final tag in clean) {
-        await txn.insert('tags', {'name': tag},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
-        final row = await txn.query('tags',
-            columns: ['id'], where: 'name = ?', whereArgs: [tag]);
-        await txn.insert(
-            'media_tags', {'media_id': mediaId, 'tag_id': row.first['id']});
+        await txn.insert('tags', {
+          'name': tag,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        final row = await txn.query(
+          'tags',
+          columns: ['id'],
+          where: 'name = ?',
+          whereArgs: [tag],
+        );
+        await txn.insert('media_tags', {
+          'media_id': mediaId,
+          'tag_id': row.first['id'],
+        });
       }
       await txn.rawDelete(
-          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
+      );
     });
     _changed();
   }
@@ -471,8 +560,12 @@ class MomentsRepository {
   /// Saves the diary page JSON of a moment (`null` = empty page).
   Future<void> saveNotes(int momentId, String? json) async {
     final db = await _database;
-    await db.update('moments', {'notes': json, 'updated_at': _now},
-        where: 'id = ?', whereArgs: [momentId]);
+    await db.update(
+      'moments',
+      {'notes': json, 'updated_at': _now},
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
     _changed();
   }
 
@@ -502,8 +595,12 @@ class MomentsRepository {
   // ---------------------------------------------------------- voice notes
 
   /// Moves a recorded audio file into app storage and registers it.
-  Future<VoiceNote> addVoiceNote(int momentId, String tempPath,
-      {required Duration duration, required List<double> waveform}) async {
+  Future<VoiceNote> addVoiceNote(
+    int momentId,
+    String tempPath, {
+    required Duration duration,
+    required List<double> waveform,
+  }) async {
     final db = await _database;
     final target = await _newMediaPath(tempPath);
     final source = File(tempPath);
@@ -522,13 +619,21 @@ class MomentsRepository {
       'created_at': _now,
     });
     return VoiceNote(
-        id: id, momentId: momentId, path: target, duration: duration, waveform: bars);
+      id: id,
+      momentId: momentId,
+      path: target,
+      duration: duration,
+      waveform: bars,
+    );
   }
 
   Future<List<VoiceNote>> voiceNotesOfMoment(int momentId) async {
     final db = await _database;
-    final rows = await db.query('voice_notes',
-        where: 'moment_id = ?', whereArgs: [momentId]);
+    final rows = await db.query(
+      'voice_notes',
+      where: 'moment_id = ?',
+      whereArgs: [momentId],
+    );
     return rows.map(VoiceNote.fromRow).toList();
   }
 
@@ -550,14 +655,17 @@ class MomentsRepository {
     await db.transaction((txn) async {
       await txn.delete('media', where: 'id = ?', whereArgs: [item.id]);
       if (item.momentId != null) {
-        await txn.rawUpdate('''
+        await txn.rawUpdate(
+          '''
           UPDATE moments SET cover_media_id =
             (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1)
           WHERE id = ? AND (cover_media_id = ? OR cover_media_id IS NULL)''',
-            [item.momentId, item.momentId, item.id]);
+          [item.momentId, item.momentId, item.id],
+        );
       }
       await txn.rawDelete(
-          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
+      );
     });
     await _deleteFile(item.path);
     _changed();
@@ -570,7 +678,8 @@ class MomentsRepository {
     await db.transaction((txn) async {
       await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
       await txn.rawDelete(
-          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
+      );
     });
     for (final item in items) {
       await _deleteFile(item.path);
@@ -625,5 +734,8 @@ String? mergeNotesJson(String? into, String? from) {
   for (final e in b) {
     e['y'] = ((e['y'] as num?)?.toDouble() ?? 0) + shift;
   }
-  return jsonEncode({'v': 1, 'elements': [...a, ...b]});
+  return jsonEncode({
+    'v': 1,
+    'elements': [...a, ...b],
+  });
 }

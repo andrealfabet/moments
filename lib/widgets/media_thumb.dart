@@ -23,29 +23,32 @@ class MediaThumb extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: LayoutBuilder(builder: (context, constraints) {
-        if (path == null) {
-          return ColoredBox(color: scheme.outline.withValues(alpha: 0.4));
-        }
-        if (type == MediaType.photo) {
-          final dpr = MediaQuery.devicePixelRatioOf(context);
-          final width = constraints.maxWidth.isFinite
-              ? (constraints.maxWidth * dpr).round()
-              : 600;
-          return Image.file(
-            File(path!),
-            fit: BoxFit.cover,
-            cacheWidth: width,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => _Placeholder(icon: Icons.broken_image_outlined),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (path == null) {
+            return ColoredBox(color: scheme.outline.withValues(alpha: 0.4));
+          }
+          if (type == MediaType.photo) {
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final width = constraints.maxWidth.isFinite
+                ? (constraints.maxWidth * dpr).round()
+                : 600;
+            return Image.file(
+              File(path!),
+              fit: BoxFit.cover,
+              cacheWidth: width,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) =>
+                  _Placeholder(icon: Icons.broken_image_outlined),
+            );
+          }
+          return _Placeholder(
+            icon: type == MediaType.video
+                ? Icons.play_arrow_rounded
+                : Icons.insert_drive_file_outlined,
           );
-        }
-        return _Placeholder(
-          icon: type == MediaType.video
-              ? Icons.play_arrow_rounded
-              : Icons.insert_drive_file_outlined,
-        );
-      }),
+        },
+      ),
     );
   }
 }

@@ -54,8 +54,11 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await _repo.updateMoment(widget.moment.id,
-          name: _name.text.trim(), date: _date);
+      await _repo.updateMoment(
+        widget.moment.id,
+        name: _name.text.trim(),
+        date: _date,
+      );
       if (mounted) Navigator.of(context).pop();
     } on MomentConflict catch (c) {
       if (!mounted) return;
@@ -65,7 +68,8 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')));
+        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+      );
     }
   }
 
@@ -76,14 +80,17 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Momen sudah ada'),
         content: Text(
-            '"$label" sudah ada. Gabungkan semua media ke momen tersebut?'),
+          '"$label" sudah ada. Gabungkan semua media ke momen tersebut?',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Gabungkan')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Gabungkan'),
+          ),
         ],
       ),
     );
@@ -92,8 +99,11 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
     if (!mounted) return;
     final nav = Navigator.of(context);
     nav.popUntil((r) => r.isFirst);
-    nav.push(MaterialPageRoute<void>(
-        builder: (_) => MomentDetailScreen(momentId: other.id)));
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => MomentDetailScreen(momentId: other.id),
+      ),
+    );
     showAppMessage('Digabungkan ke "$label"');
   }
 
@@ -121,8 +131,10 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
                     child: InputDecorator(
                       decoration: const InputDecoration(
                         labelText: 'Tanggal momen',
-                        suffixIcon:
-                            Icon(Icons.calendar_today_outlined, size: 20),
+                        suffixIcon: Icon(
+                          Icons.calendar_today_outlined,
+                          size: 20,
+                        ),
                       ),
                       child: Text(formatMomentDate(toDateKey(_date))),
                     ),

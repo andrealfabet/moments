@@ -21,7 +21,9 @@ const displayFont = 'SpaceGrotesk';
 
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final background = dark ? AppColors.darkBackground : AppColors.lightBackground;
+  final background = dark
+      ? AppColors.darkBackground
+      : AppColors.lightBackground;
   final surface = dark ? AppColors.darkSurface : AppColors.lightSurface;
   final text = dark ? AppColors.paper : AppColors.ink;
   final muted = dark ? AppColors.darkMuted : AppColors.lightMuted;
@@ -54,18 +56,24 @@ ThemeData buildTheme(Brightness brightness) {
   );
 
   TextStyle? display(TextStyle? s, {FontWeight weight = FontWeight.w600}) =>
-      s?.copyWith(fontFamily: displayFont, fontWeight: weight, letterSpacing: -0.3);
+      s?.copyWith(
+        fontFamily: displayFont,
+        fontWeight: weight,
+        letterSpacing: -0.3,
+      );
 
   final t = base.textTheme;
   return base.copyWith(
-    textTheme: t.copyWith(
-      displaySmall: display(t.displaySmall),
-      headlineLarge: display(t.headlineLarge),
-      headlineMedium: display(t.headlineMedium),
-      headlineSmall: display(t.headlineSmall),
-      titleLarge: display(t.titleLarge),
-      titleMedium: display(t.titleMedium, weight: FontWeight.w500),
-    ).apply(bodyColor: text, displayColor: text),
+    textTheme: t
+        .copyWith(
+          displaySmall: display(t.displaySmall),
+          headlineLarge: display(t.headlineLarge),
+          headlineMedium: display(t.headlineMedium),
+          headlineSmall: display(t.headlineSmall),
+          titleLarge: display(t.titleLarge),
+          titleMedium: display(t.titleMedium, weight: FontWeight.w500),
+        )
+        .apply(bodyColor: text, displayColor: text),
     appBarTheme: AppBarTheme(
       backgroundColor: background,
       foregroundColor: text,
@@ -73,7 +81,10 @@ ThemeData buildTheme(Brightness brightness) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: t.titleLarge?.copyWith(
-          fontFamily: displayFont, fontWeight: FontWeight.w600, color: text),
+        fontFamily: displayFont,
+        fontWeight: FontWeight.w600,
+        color: text,
+      ),
     ),
     dividerTheme: DividerThemeData(color: line, space: 1, thickness: 1),
     chipTheme: ChipThemeData(

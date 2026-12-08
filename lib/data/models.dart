@@ -38,13 +38,13 @@ class Moment {
   final String? notes;
 
   factory Moment.fromRow(Map<String, Object?> r) => Moment(
-        id: r['id'] as int,
-        name: r['name'] as String,
-        dateKey: r['moment_date'] as String,
-        createdAt: r['created_at'] as int,
-        coverMediaId: r['cover_media_id'] as int?,
-        notes: r['notes'] as String?,
-      );
+    id: r['id'] as int,
+    name: r['name'] as String,
+    dateKey: r['moment_date'] as String,
+    createdAt: r['created_at'] as int,
+    coverMediaId: r['cover_media_id'] as int?,
+    notes: r['notes'] as String?,
+  );
 }
 
 class MediaItem {
@@ -65,13 +65,13 @@ class MediaItem {
   final String? originalName;
 
   factory MediaItem.fromRow(Map<String, Object?> r) => MediaItem(
-        id: r['id'] as int,
-        type: MediaType.fromName(r['type'] as String),
-        path: r['path'] as String,
-        capturedAt: r['captured_at'] as int,
-        momentId: r['moment_id'] as int?,
-        originalName: r['original_name'] as String?,
-      );
+    id: r['id'] as int,
+    type: MediaType.fromName(r['type'] as String),
+    path: r['path'] as String,
+    capturedAt: r['captured_at'] as int,
+    momentId: r['moment_id'] as int?,
+    originalName: r['original_name'] as String?,
+  );
 }
 
 /// Row for the "Group by Moment" list.
@@ -142,13 +142,13 @@ class VoiceNote {
   final List<double> waveform;
 
   factory VoiceNote.fromRow(Map<String, Object?> r) => VoiceNote(
-        id: r['id'] as int,
-        momentId: r['moment_id'] as int,
-        path: r['path'] as String,
-        duration: Duration(milliseconds: r['duration_ms'] as int),
-        waveform: [
-          for (final v in (jsonDecode(r['waveform'] as String) as List))
-            (v as num).toDouble(),
-        ],
-      );
+    id: r['id'] as int,
+    momentId: r['moment_id'] as int,
+    path: r['path'] as String,
+    duration: Duration(milliseconds: r['duration_ms'] as int),
+    waveform: [
+      for (final v in (jsonDecode(r['waveform'] as String) as List))
+        (v as num).toDouble(),
+    ],
+  );
 }

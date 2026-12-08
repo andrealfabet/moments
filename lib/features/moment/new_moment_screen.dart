@@ -93,8 +93,10 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
                 children: [
                   Text('Momen baru', style: textTheme.headlineMedium),
                   const SizedBox(height: 4),
-                  Text('Beri nama dulu, lalu ambil atau pilih fotonya.',
-                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                  Text(
+                    'Beri nama dulu, lalu ambil atau pilih fotonya.',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
                   const SizedBox(height: 24),
                   TextField(
                     controller: _name,
@@ -113,7 +115,9 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
                       child: Text(
                         'Momen "${momentLabel(_existing!.name, _existing!.dateKey)}" sudah ada. Media baru akan ditambahkan ke sana.',
                         style: TextStyle(
-                            color: scheme.onSurfaceVariant, fontSize: 13),
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   const SizedBox(height: 28),

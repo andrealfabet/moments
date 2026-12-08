@@ -51,24 +51,31 @@ class _TagStepScreenState extends State<TagStepScreen> {
     final tags = _tags.effectiveTags;
     if (tags.isEmpty || _saving) return;
     if (!_isDirectSave) {
-      Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) =>
-            MomentStepScreen(itemCount: widget.itemCount, tags: tags),
-      ));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              MomentStepScreen(itemCount: widget.itemCount, tags: tags),
+        ),
+      );
       return;
     }
     setState(() => _saving = true);
     try {
-      await MomentsRepository.instance
-          .commitDraft(tags: tags, existingMomentId: widget.targetMomentId);
+      await MomentsRepository.instance.commitDraft(
+        tags: tags,
+        existingMomentId: widget.targetMomentId,
+      );
       if (!mounted) return;
-      finishCaptureFlow(context,
-          message: '${widget.itemCount} item ditambahkan');
+      finishCaptureFlow(
+        context,
+        message: '${widget.itemCount} item ditambahkan',
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')));
+        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+      );
     }
   }
 
@@ -88,11 +95,15 @@ class _TagStepScreenState extends State<TagStepScreen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
-                  Text('Tag',
-                      style: Theme.of(context).textTheme.headlineMedium),
+                  Text(
+                    'Tag',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                   const SizedBox(height: 4),
-                  Text(subtitle,
-                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
                   const SizedBox(height: 20),
                   TagEditor(
                     controller: _tags,
@@ -107,9 +118,11 @@ class _TagStepScreenState extends State<TagStepScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FilledButton(
                 onPressed: _tags.hasAny && !_saving ? _continue : null,
-                child: Text(_isDirectSave
-                    ? (_saving ? 'Menyimpan…' : 'Simpan')
-                    : 'Lanjut'),
+                child: Text(
+                  _isDirectSave
+                      ? (_saving ? 'Menyimpan…' : 'Simpan')
+                      : 'Lanjut',
+                ),
               ),
             ),
           ],

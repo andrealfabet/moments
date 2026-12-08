@@ -97,8 +97,12 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
     final image = _image;
     if (image == null) return;
     setState(() => _saving = true);
-    final imageBounds =
-        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+    final imageBounds = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
     final path = _lasso();
     final bounds = path.getBounds().intersect(imageBounds);
     final o = _outline ? math.max(4.0, bounds.longestSide * 0.03) : 0.0;
@@ -111,17 +115,21 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
     if (_outline) {
       canvas.drawPath(path, Paint()..color = Colors.white);
       canvas.drawPath(
-          path,
-          Paint()
-            ..color = Colors.white
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = o * 2
-            ..strokeJoin = StrokeJoin.round);
+        path,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = o * 2
+          ..strokeJoin = StrokeJoin.round,
+      );
     }
     canvas.save();
     canvas.clipPath(path);
     canvas.drawImage(
-        image, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
+      image,
+      Offset.zero,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
     canvas.restore();
     final picture = recorder.endRecording();
     final out = await picture.toImage(width, height);
@@ -132,8 +140,9 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
       if (mounted) setState(() => _saving = false);
       return;
     }
-    final sticker =
-        await MomentsRepository.instance.addSticker(png.buffer.asUint8List());
+    final sticker = await MomentsRepository.instance.addSticker(
+      png.buffer.asUint8List(),
+    );
     if (mounted) Navigator.of(context).pop<CustomSticker>(sticker);
   }
 
@@ -162,59 +171,71 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
               Expanded(
                 child: image == null
                     ? const SizedBox.expand()
-                    : LayoutBuilder(builder: (context, c) {
-                        final fitted = applyBoxFit(
-                          BoxFit.contain,
-                          Size(image.width.toDouble(), image.height.toDouble()),
-                          c.biggest,
-                        ).destination;
-                        _imageRect = Alignment.center
-                            .inscribe(fitted, Offset.zero & c.biggest);
-                        _scale = fitted.width / image.width;
-                        return GestureDetector(
-                          onPanStart: _onPanStart,
-                          onPanUpdate: _onPanUpdate,
-                          onPanEnd: _onPanEnd,
-                          child: CustomPaint(
-                            size: c.biggest,
-                            painter: _CutoutPainter(
-                              image: image,
-                              rect: _imageRect,
-                              scale: _scale,
-                              points: _points,
-                              closed: _closed,
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          final fitted = applyBoxFit(
+                            BoxFit.contain,
+                            Size(
+                              image.width.toDouble(),
+                              image.height.toDouble(),
                             ),
-                          ),
-                        );
-                      }),
+                            c.biggest,
+                          ).destination;
+                          _imageRect = Alignment.center.inscribe(
+                            fitted,
+                            Offset.zero & c.biggest,
+                          );
+                          _scale = fitted.width / image.width;
+                          return GestureDetector(
+                            onPanStart: _onPanStart,
+                            onPanUpdate: _onPanUpdate,
+                            onPanEnd: _onPanEnd,
+                            child: CustomPaint(
+                              size: c.biggest,
+                              painter: _CutoutPainter(
+                                image: image,
+                                rect: _imageRect,
+                                scale: _scale,
+                                points: _points,
+                                closed: _closed,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                child: Row(children: [
-                  TextButton(
-                    onPressed: _points.isEmpty
-                        ? null
-                        : () => setState(() {
+                child: Row(
+                  children: [
+                    TextButton(
+                      onPressed: _points.isEmpty
+                          ? null
+                          : () => setState(() {
                               _points.clear();
                               _closed = false;
                             }),
-                    child: const Text('Ulangi'),
-                  ),
-                  const Spacer(),
-                  const Text('Garis putih',
-                      style: TextStyle(color: Colors.white70)),
-                  Switch(
-                    value: _outline,
-                    onChanged: (v) => setState(() => _outline = v),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        minimumSize: const Size(96, 48)),
-                    onPressed: _canSave ? _save : null,
-                    child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
-                  ),
-                ]),
+                      child: const Text('Ulangi'),
+                    ),
+                    const Spacer(),
+                    const Text(
+                      'Garis putih',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    Switch(
+                      value: _outline,
+                      onChanged: (v) => setState(() => _outline = v),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(96, 48),
+                      ),
+                      onPressed: _canSave ? _save : null,
+                      child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -248,16 +269,20 @@ class _CutoutPainter extends CustomPainter {
     if (closed) {
       // Dim everything outside the selection.
       final outside = Path.combine(
-          PathOperation.difference, Path()..addRect(rect), path);
+        PathOperation.difference,
+        Path()..addRect(rect),
+        path,
+      );
       canvas.drawPath(outside, Paint()..color = const Color(0xA6000000));
     }
     canvas.drawPath(
-        path,
-        Paint()
-          ..color = AppColors.accent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..strokeJoin = StrokeJoin.round);
+      path,
+      Paint()
+        ..color = AppColors.accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
 
   @override

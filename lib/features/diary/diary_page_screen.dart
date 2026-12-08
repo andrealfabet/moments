@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -8,9 +9,11 @@ import '../../data/repository.dart';
 import '../../theme.dart';
 import 'diary_sheets.dart';
 import 'page_elements.dart';
+import 'page_export.dart';
 import 'page_model.dart';
 import 'sticker_cutout_screen.dart';
 import 'stickers.dart';
+import 'template_sheet.dart';
 import 'voice_note.dart';
 
 /// Free-canvas diary page of one moment (FR-11, part a: photos + text).
@@ -36,6 +39,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   final _repo = MomentsRepository.instance;
   final _scroll = ScrollController();
   final _pageKey = GlobalKey();
+  final _exportKey = GlobalKey();
+  double _lastPageHeight = 0;
+  bool _exporting = false;
 
   DiaryPageData _page = DiaryPageData.empty();
   Map<int, MediaItem> _media = {};
@@ -98,7 +104,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     final page = DiaryPageData.parse(moment?.notes);
     // Drop photos whose media was deleted.
     page.elements.removeWhere(
-        (e) => e.type == ElementType.photo && !byId.containsKey(e.mediaId));
+      (e) =>
+          e.type == ElementType.photo &&
+          e.mediaId != null &&
+          !byId.containsKey(e.mediaId),
+    );
     if (!mounted) return;
     setState(() {
       _media = byId;
@@ -160,8 +170,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   }
 
   void _saveNow() {
-    _repo.saveNotes(
-        widget.momentId, _page.elements.isEmpty ? null : _snapshot);
+    _repo.saveNotes(widget.momentId, _page.elements.isEmpty ? null : _snapshot);
   }
 
   void _setCustomStickers(List<CustomSticker> list) {
@@ -173,7 +182,10 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 
   double get _visibleCenterY {
     final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-    return math.max(0.15, (offset + _viewportHeight * 0.4 - _margin) / _pageWidth);
+    return math.max(
+      0.15,
+      (offset + _viewportHeight * 0.4 - _margin) / _pageWidth,
+    );
   }
 
   void _select(PageElement? e) => setState(() => _selectedId = e?.id);
@@ -195,8 +207,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   }
 
   Future<void> _addPhoto() async {
-    final photos =
-        _media.values.where((m) => m.type == MediaType.photo).toList();
+    final photos = _media.values
+        .where((m) => m.type == MediaType.photo)
+        .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;
     final aspect = await imageAspect(picked.path);
@@ -221,13 +234,16 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     String? ref = choice.ref;
     double aspect = 1;
     if (choice.createFromPhoto) {
-      final photos =
-          _media.values.where((m) => m.type == MediaType.photo).toList();
+      final photos = _media.values
+          .where((m) => m.type == MediaType.photo)
+          .toList();
       final photo = await showPhotoPickSheet(context, photos);
       if (!mounted || photo == null) return;
       final created = await Navigator.of(context).push<CustomSticker>(
-          MaterialPageRoute(
-              builder: (_) => StickerCutoutScreen(photoPath: photo.path)));
+        MaterialPageRoute(
+          builder: (_) => StickerCutoutScreen(photoPath: photo.path),
+        ),
+      );
       if (!mounted || created == null) return;
       _setCustomStickers(await _repo.customStickers());
       ref = 'c:${created.id}';
@@ -257,8 +273,12 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   Future<void> _addVoice() async {
     final rec = await showRecordSheet(context);
     if (!mounted || rec == null) return;
-    final note = await _repo.addVoiceNote(widget.momentId, rec.path,
-        duration: rec.duration, waveform: rec.waveform);
+    final note = await _repo.addVoiceNote(
+      widget.momentId,
+      rec.path,
+      duration: rec.duration,
+      waveform: rec.waveform,
+    );
     if (!mounted) return;
     _voices[note.id] = note;
     final e = PageElement(
@@ -278,18 +298,25 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   // ------------------------------------------------------------ drawing
 
   void _startDrawing() => setState(() {
-        _selectedId = null;
-        _drawMode = true;
-        _liveStrokes.clear();
-      });
+    _selectedId = null;
+    _drawMode = true;
+    _liveStrokes.clear();
+  });
 
   void _cancelDrawing() => setState(() {
-        _drawMode = false;
-        _liveStrokes.clear();
-      });
+    _drawMode = false;
+    _liveStrokes.clear();
+  });
 
-  void _drawStart(Offset p) => setState(() => _liveStrokes.add(DrawStroke(
-      color: _penColor, width: _penWidths[_penWidth] * _pageWidth, points: [p])));
+  void _drawStart(Offset p) => setState(
+    () => _liveStrokes.add(
+      DrawStroke(
+        color: _penColor,
+        width: _penWidths[_penWidth] * _pageWidth,
+        points: [p],
+      ),
+    ),
+  );
 
   void _drawUpdate(Offset p) {
     final pts = _liveStrokes.last.points;
@@ -312,8 +339,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       }
     }
     bounds = bounds.inflate(maxWidth / 2 + 2);
-    if (bounds.width < 24) bounds = Rect.fromCenter(center: bounds.center, width: 24, height: bounds.height);
-    if (bounds.height < 24) bounds = Rect.fromCenter(center: bounds.center, width: bounds.width, height: 24);
+    bounds = Rect.fromCenter(
+      center: bounds.center,
+      width: math.max(24, bounds.width),
+      height: math.max(24, bounds.height),
+    );
     final scale = bounds.width;
     final e = PageElement(
       id: PageElement.newId(),
@@ -338,13 +368,92 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   }
 
   Future<void> _editText(PageElement e) async {
-    final text = await showTextEditSheet(context, e.text);
+    final text = await showTextEditSheet(context, e.placeholder ? '' : e.text);
     if (!mounted || text == null) return;
     if (text.trim().isEmpty) {
-      _delete(e);
+      if (!e.placeholder) _delete(e);
     } else {
       e.text = text.trimRight();
+      e.placeholder = false;
       _commit();
+    }
+  }
+
+  /// Fills an empty template photo slot, keeping the slot's shape.
+  Future<void> _fillSlot(PageElement e) async {
+    final photos = _media.values
+        .where((m) => m.type == MediaType.photo)
+        .toList();
+    final picked = await showPhotoPickSheet(context, photos);
+    if (!mounted || picked == null) return;
+    e.mediaId = picked.id;
+    _selectedId = e.id;
+    _commit();
+  }
+
+  // ------------------------------------------------------------ templates & export
+
+  Future<void> _addTemplate() async {
+    final template = await showTemplateSheet(
+      context,
+      pageHasContent: _page.elements.isNotEmpty,
+    );
+    if (!mounted || template == null) return;
+    final offset = _page.elements.isEmpty
+        ? 0.0
+        : contentBottom(_page.elements) + 0.12;
+    final added = template.build();
+    for (final e in added) {
+      e.y += offset;
+    }
+    _page.elements.addAll(added);
+    _selectedId = null;
+    _commit();
+    if (offset > 0 && _scroll.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        _scroll.animateTo(
+          math.min(offset * _pageWidth, _scroll.position.maxScrollExtent),
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    }
+  }
+
+  Future<void> _export() async {
+    if (_page.elements.isEmpty || _exporting) return;
+    setState(() {
+      _selectedId = null;
+      _drawMode = false;
+      _exporting = true;
+    });
+    // Let the frame without selection handles paint first.
+    await WidgetsBinding.instance.endOfFrame;
+    try {
+      final boundary =
+          _exportKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      final moment = await _repo.moment(widget.momentId);
+      final safeName = (moment?.name ?? 'halaman')
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      final file = await renderPagePng(
+        boundary,
+        pageWidth: _pageWidth,
+        pageHeight: _lastPageHeight,
+        fileName: 'moments-${safeName.isEmpty ? 'halaman' : safeName}.png',
+      );
+      if (mounted) await showExportSheet(context, file);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengekspor halaman.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -355,7 +464,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   }
 
   void _duplicate(PageElement e) {
-    final copy = e.copyWith(id: PageElement.newId(), x: e.x + 0.04, y: e.y + 0.04);
+    final copy = e.copyWith(
+      id: PageElement.newId(),
+      x: e.x + 0.04,
+      y: e.y + 0.04,
+    );
     _page.elements.insert(_page.elements.indexOf(e) + 1, copy);
     _selectedId = copy.id;
     _commit();
@@ -420,8 +533,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   void _handleStart(PageElement e, DragStartDetails d) {
     _start = PageElement.fromJson(e.toJson());
     final box = _pageKey.currentContext!.findRenderObject()! as RenderBox;
-    _handleCenter =
-        box.localToGlobal(Offset(e.x * _pageWidth, e.y * _pageWidth));
+    _handleCenter = box.localToGlobal(
+      Offset(e.x * _pageWidth, e.y * _pageWidth),
+    );
     _handleStartVector = d.globalPosition - _handleCenter;
   }
 
@@ -430,8 +544,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     if (s == null || _handleStartVector.distance < 1) return;
     final v = d.globalPosition - _handleCenter;
     _applyScale(e, s, v.distance / _handleStartVector.distance);
-    e.rotation =
-        _snapRotation(s.rotation + v.direction - _handleStartVector.direction);
+    e.rotation = _snapRotation(
+      s.rotation + v.direction - _handleStartVector.direction,
+    );
     setState(() {});
   }
 
@@ -455,9 +570,16 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     return Scaffold(
       backgroundColor: dark ? const Color(0xFF0D0D0D) : const Color(0xFFEEECE7),
       appBar: AppBar(
-        backgroundColor: dark ? const Color(0xFF0D0D0D) : const Color(0xFFEEECE7),
+        backgroundColor: dark
+            ? const Color(0xFF0D0D0D)
+            : const Color(0xFFEEECE7),
         title: const Text('Halaman diary'),
         actions: [
+          IconButton(
+            tooltip: 'Ekspor gambar',
+            onPressed: _page.elements.isEmpty || _exporting ? null : _export,
+            icon: const Icon(Icons.ios_share),
+          ),
           IconButton(
             tooltip: 'Urungkan',
             onPressed: _undo.isEmpty ? null : _undoStep,
@@ -482,113 +604,131 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                     canUndo: _liveStrokes.isNotEmpty,
                     onColor: (c) => setState(() => _penColor = c),
                     onWidth: () => setState(
-                        () => _penWidth = (_penWidth + 1) % _penWidths.length),
-                    onUndoStroke: () => setState(() => _liveStrokes.removeLast()),
+                      () => _penWidth = (_penWidth + 1) % _penWidths.length,
+                    ),
+                    onUndoStroke: () =>
+                        setState(() => _liveStrokes.removeLast()),
                     onCancel: _cancelDrawing,
                     onDone: _finishDrawing,
                   )
                 else
-                _Toolbar(
-                  selected: _selected,
-                  onAddPhoto: _addPhoto,
-                  onAddText: _addText,
-                  onAddSticker: _addSticker,
-                  onStartDraw: _startDrawing,
-                  onAddVoice: _addVoice,
-                  onEditText: _editText,
-                  onCycleSize: _cycleSize,
-                  onPickColor: _pickColor,
-                  onToggleBold: (e) {
-                    e.bold = !e.bold;
-                    _commit();
-                  },
-                  onCycleAlign: _cycleAlign,
-                  onToggleFont: (e) {
-                    e.font = e.font == PageFont.sans
-                        ? PageFont.display
-                        : PageFont.sans;
-                    _commit();
-                  },
-                  onToggleFrame: (e) {
-                    e.frame = !e.frame;
-                    _commit();
-                  },
-                  onFront: _toFront,
-                  onBack: _toBack,
-                  onDuplicate: _duplicate,
-                  onDelete: _delete,
-                  onDone: () => _select(null),
-                ),
+                  _Toolbar(
+                    selected: _selected,
+                    onAddPhoto: _addPhoto,
+                    onAddText: _addText,
+                    onAddSticker: _addSticker,
+                    onStartDraw: _startDrawing,
+                    onAddVoice: _addVoice,
+                    onTemplate: _addTemplate,
+                    onEditText: _editText,
+                    onCycleSize: _cycleSize,
+                    onPickColor: _pickColor,
+                    onToggleBold: (e) {
+                      e.bold = !e.bold;
+                      _commit();
+                    },
+                    onCycleAlign: _cycleAlign,
+                    onToggleFont: (e) {
+                      e.font = e.font == PageFont.sans
+                          ? PageFont.display
+                          : PageFont.sans;
+                      _commit();
+                    },
+                    onReplacePhoto: _fillSlot,
+                    onToggleFrame: (e) {
+                      e.frame = !e.frame;
+                      _commit();
+                    },
+                    onFront: _toFront,
+                    onBack: _toBack,
+                    onDuplicate: _duplicate,
+                    onDelete: _delete,
+                    onDone: () => _select(null),
+                  ),
               ],
             ),
     );
   }
 
   Widget _buildCanvas() {
-    return LayoutBuilder(builder: (context, constraints) {
-      _pageWidth = constraints.maxWidth - _margin * 2;
-      _viewportHeight = constraints.maxHeight;
-      final w = _pageWidth;
-      final minHeight =
-          math.max(w * 1.4, constraints.maxHeight - _margin * 2);
-      final height = pageHeight(_page.elements, w, minHeight);
-      final selected = _selected;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _pageWidth = constraints.maxWidth - _margin * 2;
+        _viewportHeight = constraints.maxHeight;
+        final w = _pageWidth;
+        final minHeight = math.max(
+          w * 1.4,
+          constraints.maxHeight - _margin * 2,
+        );
+        final height = pageHeight(_page.elements, w, minHeight);
+        _lastPageHeight = height;
+        final selected = _selected;
 
-      return SingleChildScrollView(
-        controller: _scroll,
-        physics: selected == null && !_drawMode
-            ? const ClampingScrollPhysics()
-            : const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(_margin),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _select(null),
-          child: Container(
-            key: _pageKey,
-            width: w,
-            height: height,
-            decoration: const BoxDecoration(
-              color: pagePaper,
-              boxShadow: [
-                BoxShadow(
-                    color: Color(0x1F000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 2)),
-              ],
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: ClipRect(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (final e in _page.elements) _buildElement(e, w),
-                      ],
+        return SingleChildScrollView(
+          controller: _scroll,
+          physics: selected == null && !_drawMode
+              ? const ClampingScrollPhysics()
+              : const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(_margin),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _select(null),
+            child: RepaintBoundary(
+              key: _exportKey,
+              child: Container(
+                key: _pageKey,
+                width: w,
+                height: height,
+                decoration: const BoxDecoration(
+                  color: pagePaper,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1F000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 2),
                     ),
-                  ),
+                  ],
                 ),
-                if (_page.elements.isEmpty && !_drawMode)
-                  const Positioned.fill(child: _EmptyPageHint()),
-                if (selected != null) ..._buildSelection(selected, w),
-                if (_drawMode)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanStart: (d) => _drawStart(d.localPosition),
-                      onPanUpdate: (d) => _drawUpdate(d.localPosition),
-                      child: CustomPaint(
-                        painter: DrawingPainter(_liveStrokes, scaleToWidth: false),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: ClipRect(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (final e in _page.elements) _buildElement(e, w),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                    if (_page.elements.isEmpty && !_drawMode)
+                      Positioned.fill(
+                        child: _EmptyPageHint(onTemplate: _addTemplate),
+                      ),
+                    if (selected != null) ..._buildSelection(selected, w),
+                    if (_drawMode)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (d) => _drawStart(d.localPosition),
+                          onPanUpdate: (d) => _drawUpdate(d.localPosition),
+                          child: CustomPaint(
+                            painter: DrawingPainter(
+                              _liveStrokes,
+                              scaleToWidth: false,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   Widget _buildElement(PageElement e, double w) {
@@ -612,10 +752,19 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => isSelected && e.type == ElementType.text
-                ? _editText(e)
-                : _select(e),
-            onScaleStart: isSelected ? (d) => _gestureStart(e, d.focalPoint) : null,
+            onTap: () {
+              if (e.type == ElementType.photo && e.mediaId == null) {
+                _fillSlot(e);
+              } else if (e.type == ElementType.text &&
+                  (isSelected || e.placeholder)) {
+                _editText(e);
+              } else {
+                _select(e);
+              }
+            },
+            onScaleStart: isSelected
+                ? (d) => _gestureStart(e, d.focalPoint)
+                : null,
             onScaleUpdate: isSelected ? (d) => _gestureUpdate(e, d) : null,
             onScaleEnd: isSelected ? (_) => _commit() : null,
             child: PageElementView(
@@ -636,8 +785,12 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     final size = elementSize(e, w);
     const pad = 6.0;
     final center = Offset(e.x * w, e.y * w);
-    final corner = center +
-        _rotate(Offset(size.width / 2 + pad, size.height / 2 + pad), e.rotation);
+    final corner =
+        center +
+        _rotate(
+          Offset(size.width / 2 + pad, size.height / 2 + pad),
+          e.rotation,
+        );
     return [
       Positioned(
         left: center.dx - size.width / 2 - pad,
@@ -676,8 +829,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.accent, width: 2),
                 ),
-                child: const Icon(Icons.open_in_full,
-                    size: 14, color: AppColors.accent),
+                child: const Icon(
+                  Icons.open_in_full,
+                  size: 14,
+                  color: AppColors.accent,
+                ),
               ),
             ),
           ),
@@ -693,19 +849,38 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 }
 
 class _EmptyPageHint extends StatelessWidget {
-  const _EmptyPageHint();
+  const _EmptyPageHint({required this.onTemplate});
+
+  final VoidCallback onTemplate;
 
   @override
   Widget build(BuildContext context) {
-    return const IgnorePointer(
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Halaman kosong.\nTempel foto atau tulis sesuatu dari bawah.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF8A867E), height: 1.5),
-          ),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Halaman kosong.\nTempel foto atau tulis sesuatu dari bawah,\natau mulai dari template.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF8A867E), height: 1.5),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: onTemplate,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.ink,
+                side: const BorderSide(color: Color(0xFFCFCBC3)),
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.dashboard_outlined, size: 20),
+              label: const Text('Pilih template'),
+            ),
+          ],
         ),
       ),
     );
@@ -720,12 +895,14 @@ class _Toolbar extends StatelessWidget {
     required this.onAddSticker,
     required this.onStartDraw,
     required this.onAddVoice,
+    required this.onTemplate,
     required this.onEditText,
     required this.onCycleSize,
     required this.onPickColor,
     required this.onToggleBold,
     required this.onCycleAlign,
     required this.onToggleFont,
+    required this.onReplacePhoto,
     required this.onToggleFrame,
     required this.onFront,
     required this.onBack,
@@ -740,12 +917,14 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onAddSticker;
   final VoidCallback onStartDraw;
   final VoidCallback onAddVoice;
+  final VoidCallback onTemplate;
   final ValueChanged<PageElement> onEditText;
   final ValueChanged<PageElement> onCycleSize;
   final ValueChanged<PageElement> onPickColor;
   final ValueChanged<PageElement> onToggleBold;
   final ValueChanged<PageElement> onCycleAlign;
   final ValueChanged<PageElement> onToggleFont;
+  final ValueChanged<PageElement> onReplacePhoto;
   final ValueChanged<PageElement> onToggleFrame;
   final ValueChanged<PageElement> onFront;
   final ValueChanged<PageElement> onBack;
@@ -760,11 +939,24 @@ class _Toolbar extends StatelessWidget {
     final List<Widget> buttons;
     if (e == null) {
       buttons = [
-        _ToolButton(icon: Icons.add_photo_alternate_outlined, label: 'Foto', onTap: onAddPhoto),
+        _ToolButton(
+          icon: Icons.add_photo_alternate_outlined,
+          label: 'Foto',
+          onTap: onAddPhoto,
+        ),
         _ToolButton(icon: Icons.title, label: 'Teks', onTap: onAddText),
-        _ToolButton(icon: Icons.emoji_nature_outlined, label: 'Stiker', onTap: onAddSticker),
+        _ToolButton(
+          icon: Icons.emoji_nature_outlined,
+          label: 'Stiker',
+          onTap: onAddSticker,
+        ),
         _ToolButton(icon: Icons.gesture, label: 'Coret', onTap: onStartDraw),
         _ToolButton(icon: Icons.mic_none, label: 'Suara', onTap: onAddVoice),
+        _ToolButton(
+          icon: Icons.dashboard_outlined,
+          label: 'Template',
+          onTap: onTemplate,
+        ),
       ];
     } else {
       final alignIcon = switch (e.align) {
@@ -775,30 +967,71 @@ class _Toolbar extends StatelessWidget {
       buttons = [
         _ToolButton(icon: Icons.check, label: 'Selesai', onTap: onDone),
         if (e.type == ElementType.text) ...[
-          _ToolButton(icon: Icons.edit_outlined, label: 'Ubah', onTap: () => onEditText(e)),
-          _ToolButton(icon: Icons.format_size, label: 'Ukuran', onTap: () => onCycleSize(e)),
-          _ToolButton(icon: Icons.palette_outlined, label: 'Warna', onTap: () => onPickColor(e)),
           _ToolButton(
-              icon: Icons.format_bold,
-              label: 'Tebal',
-              active: e.bold,
-              onTap: () => onToggleBold(e)),
-          _ToolButton(icon: alignIcon, label: 'Rata', onTap: () => onCycleAlign(e)),
+            icon: Icons.edit_outlined,
+            label: 'Ubah',
+            onTap: () => onEditText(e),
+          ),
           _ToolButton(
-              icon: Icons.font_download_outlined,
-              label: e.font.label,
-              onTap: () => onToggleFont(e)),
+            icon: Icons.format_size,
+            label: 'Ukuran',
+            onTap: () => onCycleSize(e),
+          ),
+          _ToolButton(
+            icon: Icons.palette_outlined,
+            label: 'Warna',
+            onTap: () => onPickColor(e),
+          ),
+          _ToolButton(
+            icon: Icons.format_bold,
+            label: 'Tebal',
+            active: e.bold,
+            onTap: () => onToggleBold(e),
+          ),
+          _ToolButton(
+            icon: alignIcon,
+            label: 'Rata',
+            onTap: () => onCycleAlign(e),
+          ),
+          _ToolButton(
+            icon: Icons.font_download_outlined,
+            label: e.font.label,
+            onTap: () => onToggleFont(e),
+          ),
         ],
         if (e.type == ElementType.photo)
           _ToolButton(
-              icon: Icons.crop_square,
-              label: 'Bingkai',
-              active: e.frame,
-              onTap: () => onToggleFrame(e)),
-        _ToolButton(icon: Icons.flip_to_front, label: 'Depan', onTap: () => onFront(e)),
-        _ToolButton(icon: Icons.flip_to_back, label: 'Belakang', onTap: () => onBack(e)),
-        _ToolButton(icon: Icons.copy_outlined, label: 'Duplikat', onTap: () => onDuplicate(e)),
-        _ToolButton(icon: Icons.delete_outline, label: 'Hapus', onTap: () => onDelete(e)),
+            icon: Icons.photo_library_outlined,
+            label: 'Ganti foto',
+            onTap: () => onReplacePhoto(e),
+          ),
+        if (e.type == ElementType.photo)
+          _ToolButton(
+            icon: Icons.crop_square,
+            label: 'Bingkai',
+            active: e.frame,
+            onTap: () => onToggleFrame(e),
+          ),
+        _ToolButton(
+          icon: Icons.flip_to_front,
+          label: 'Depan',
+          onTap: () => onFront(e),
+        ),
+        _ToolButton(
+          icon: Icons.flip_to_back,
+          label: 'Belakang',
+          onTap: () => onBack(e),
+        ),
+        _ToolButton(
+          icon: Icons.copy_outlined,
+          label: 'Duplikat',
+          onTap: () => onDuplicate(e),
+        ),
+        _ToolButton(
+          icon: Icons.delete_outline,
+          label: 'Hapus',
+          onTap: () => onDelete(e),
+        ),
       ];
     }
     return Material(
@@ -851,10 +1084,12 @@ class _ToolButton extends StatelessWidget {
             children: [
               Icon(icon, size: 22, color: color),
               const SizedBox(height: 4),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: color)),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: color),
+              ),
             ],
           ),
         ),
@@ -938,18 +1173,32 @@ class _DrawToolbar extends StatelessWidget {
               ),
               SizedBox(
                 height: 64,
-                child: Row(children: [
-                  _ToolButton(icon: Icons.close, label: 'Batal', onTap: onCancel),
-                  _ToolButton(
+                child: Row(
+                  children: [
+                    _ToolButton(
+                      icon: Icons.close,
+                      label: 'Batal',
+                      onTap: onCancel,
+                    ),
+                    _ToolButton(
                       icon: Icons.line_weight,
                       label: widthLabels[widthIndex],
-                      onTap: onWidth),
-                  if (canUndo)
+                      onTap: onWidth,
+                    ),
+                    if (canUndo)
+                      _ToolButton(
+                        icon: Icons.undo,
+                        label: 'Hapus garis',
+                        onTap: onUndoStroke,
+                      ),
+                    const Spacer(),
                     _ToolButton(
-                        icon: Icons.undo, label: 'Hapus garis', onTap: onUndoStroke),
-                  const Spacer(),
-                  _ToolButton(icon: Icons.check, label: 'Selesai', onTap: onDone),
-                ]),
+                      icon: Icons.check,
+                      label: 'Selesai',
+                      onTap: onDone,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

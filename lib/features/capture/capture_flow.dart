@@ -15,17 +15,19 @@ const captureRouteName = 'capture';
 /// - [CaptureTarget.newMoment] (Alur B): name, date and tags already known;
 ///   saved directly when the user taps "Selesai".
 class CaptureTarget {
-  const CaptureTarget.existing({required int this.momentId, required this.label})
-      : newName = null,
-        newDate = null,
-        tags = null;
+  const CaptureTarget.existing({
+    required int this.momentId,
+    required this.label,
+  }) : newName = null,
+       newDate = null,
+       tags = null;
 
   CaptureTarget.newMoment({
     required String this.newName,
     required DateTime this.newDate,
     required List<String> this.tags,
-  })  : momentId = null,
-        label = momentLabel(newName, toDateKey(newDate));
+  }) : momentId = null,
+       label = momentLabel(newName, toDateKey(newDate));
 
   final int? momentId;
   final String? newName;
@@ -38,8 +40,11 @@ class CaptureTarget {
 
 /// Opens the capture screen. With a [target], an existing draft batch must be
 /// resolved first (it would otherwise be saved into the target).
-Future<void> openCapture(BuildContext context,
-    {CaptureTarget? target, bool replace = false}) async {
+Future<void> openCapture(
+  BuildContext context, {
+  CaptureTarget? target,
+  bool replace = false,
+}) async {
   if (target != null && !await _resolveExistingDraft(context)) return;
   if (!context.mounted) return;
   final route = MaterialPageRoute<void>(
@@ -51,8 +56,11 @@ Future<void> openCapture(BuildContext context,
 }
 
 /// Closes every screen of the capture flow, then optionally opens a moment.
-void finishCaptureFlow(BuildContext context,
-    {required String message, int? openMomentId}) {
+void finishCaptureFlow(
+  BuildContext context, {
+  required String message,
+  int? openMomentId,
+}) {
   final nav = Navigator.of(context);
   nav.popUntil((r) => r.settings.name == captureRouteName || r.isFirst);
   if (!nav.canPop()) {
@@ -61,8 +69,11 @@ void finishCaptureFlow(BuildContext context,
     nav.pop();
   }
   if (openMomentId != null) {
-    nav.push(MaterialPageRoute<void>(
-        builder: (_) => MomentDetailScreen(momentId: openMomentId)));
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => MomentDetailScreen(momentId: openMomentId),
+      ),
+    );
   }
   showAppMessage(message);
 }
@@ -76,17 +87,21 @@ Future<bool> _resolveExistingDraft(BuildContext context) async {
     builder: (context) => AlertDialog(
       title: const Text('Ada draft yang belum disimpan'),
       content: Text(
-          '${drafts.length} item dari sesi sebelumnya. Ikutkan ke momen ini, atau buang?'),
+        '${drafts.length} item dari sesi sebelumnya. Ikutkan ke momen ini, atau buang?',
+      ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, 'cancel'),
-            child: const Text('Batal')),
+          onPressed: () => Navigator.pop(context, 'cancel'),
+          child: const Text('Batal'),
+        ),
         TextButton(
-            onPressed: () => Navigator.pop(context, 'discard'),
-            child: const Text('Buang')),
+          onPressed: () => Navigator.pop(context, 'discard'),
+          child: const Text('Buang'),
+        ),
         TextButton(
-            onPressed: () => Navigator.pop(context, 'include'),
-            child: const Text('Ikutkan')),
+          onPressed: () => Navigator.pop(context, 'include'),
+          child: const Text('Ikutkan'),
+        ),
       ],
     ),
   );

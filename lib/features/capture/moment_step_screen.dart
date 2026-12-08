@@ -8,8 +8,11 @@ import 'capture_flow.dart';
 /// Step 4: choose an existing moment or create one (mandatory),
 /// then save the whole draft batch (Step 5).
 class MomentStepScreen extends StatefulWidget {
-  const MomentStepScreen(
-      {super.key, required this.itemCount, required this.tags});
+  const MomentStepScreen({
+    super.key,
+    required this.itemCount,
+    required this.tags,
+  });
 
   final int itemCount;
   final List<String> tags;
@@ -87,13 +90,16 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
         newMomentDate: _selected == null ? _newDate : null,
       );
       if (!mounted) return;
-      finishCaptureFlow(context,
-          message: '${widget.itemCount} item tersimpan ke "$name"');
+      finishCaptureFlow(
+        context,
+        message: '${widget.itemCount} item tersimpan ke "$name"',
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')));
+        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+      );
     }
   }
 
@@ -101,8 +107,11 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final newDateKey = toDateKey(_newDate);
-    final exactExisting = _suggestions.any((m) =>
-        m.name.toLowerCase() == _name.toLowerCase() && m.dateKey == newDateKey);
+    final exactExisting = _suggestions.any(
+      (m) =>
+          m.name.toLowerCase() == _name.toLowerCase() &&
+          m.dateKey == newDateKey,
+    );
     final showCreate = _selected == null && _name.isNotEmpty && !exactExisting;
 
     return Scaffold(
@@ -113,8 +122,10 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text('Momen',
-                  style: Theme.of(context).textTheme.headlineMedium),
+              child: Text(
+                'Momen',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -122,8 +133,10 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
                 spacing: 6,
                 runSpacing: 4,
                 children: [
-                  Text('${widget.itemCount} item ·',
-                      style: TextStyle(color: scheme.onSurfaceVariant)),
+                  Text(
+                    '${widget.itemCount} item ·',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
                   for (final t in widget.tags)
                     Text(t, style: TextStyle(color: scheme.onSurfaceVariant)),
                 ],
@@ -164,7 +177,9 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
                       child: Text(
                         _name.isEmpty ? 'Momen terbaru' : 'Momen yang ada',
                         style: TextStyle(
-                            color: scheme.onSurfaceVariant, fontSize: 13),
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   for (final m in _suggestions)

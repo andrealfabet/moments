@@ -101,16 +101,26 @@ class _CaptureScreenState extends State<CaptureScreen>
       });
     } on CameraException catch (e) {
       if (!mounted) return;
-      setState(() => _cameraError = e.code == 'CameraAccessDenied'
-          ? 'Izin kamera ditolak. Aktifkan di Pengaturan, atau pilih dari galeri.'
-          : 'Kamera tidak bisa dibuka.');
+      setState(
+        () => _cameraError = e.code == 'CameraAccessDenied'
+            ? 'Izin kamera ditolak. Aktifkan di Pengaturan, atau pilih dari galeri.'
+            : 'Kamera tidak bisa dibuka.',
+      );
     }
   }
 
-  Future<void> _addItem(String path, MediaType type,
-      {bool move = false, String? name}) async {
-    final item =
-        await _repo.addDraft(path, type: type, move: move, originalName: name);
+  Future<void> _addItem(
+    String path,
+    MediaType type, {
+    bool move = false,
+    String? name,
+  }) async {
+    final item = await _repo.addDraft(
+      path,
+      type: type,
+      move: move,
+      originalName: name,
+    );
     if (mounted) setState(() => _drafts = [..._drafts, item]);
   }
 
@@ -138,7 +148,9 @@ class _CaptureScreenState extends State<CaptureScreen>
         await c.startVideoRecording();
         _recordElapsed = Duration.zero;
         _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (mounted) setState(() => _recordElapsed += const Duration(seconds: 1));
+          if (mounted) {
+            setState(() => _recordElapsed += const Duration(seconds: 1));
+          }
         });
         setState(() => _recording = true);
       } on CameraException {
@@ -202,9 +214,11 @@ class _CaptureScreenState extends State<CaptureScreen>
           newMomentDate: target.newDate,
         );
         if (!mounted) return;
-        finishCaptureFlow(context,
-            message: '$count item tersimpan ke "${target.newName}"',
-            openMomentId: id);
+        finishCaptureFlow(
+          context,
+          message: '$count item tersimpan ke "${target.newName}"',
+          openMomentId: id,
+        );
       } catch (_) {
         if (mounted) setState(() => _busy = false);
         _toast('Gagal menyimpan. Coba lagi.');
@@ -217,14 +231,16 @@ class _CaptureScreenState extends State<CaptureScreen>
         ? const <String>[]
         : await _repo.lastTagsOfMoment(target!.momentId!);
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => TagStepScreen(
-        itemCount: count,
-        initialTags: initialTags,
-        targetMomentId: target?.momentId,
-        targetLabel: target?.label,
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TagStepScreen(
+          itemCount: count,
+          initialTags: initialTags,
+          targetMomentId: target?.momentId,
+          targetLabel: target?.label,
+        ),
       ),
-    ));
+    );
     // Back from the tag step without saving: refresh in case items changed.
     _loadDrafts();
   }
@@ -271,8 +287,11 @@ class _CaptureScreenState extends State<CaptureScreen>
                         child: IconButton(
                           tooltip: 'Pilih dari galeri',
                           onPressed: _recording ? null : _pickFromGallery,
-                          icon: const Icon(Icons.photo_library_outlined,
-                              color: fg, size: 28),
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            color: fg,
+                            size: 28,
+                          ),
                         ),
                       ),
                     ),
@@ -280,8 +299,9 @@ class _CaptureScreenState extends State<CaptureScreen>
                       mode: _mode,
                       recording: _recording,
                       enabled: _controller != null && !_busy,
-                      onPressed:
-                          _mode == _Mode.photo ? _takePhoto : _toggleVideo,
+                      onPressed: _mode == _Mode.photo
+                          ? _takePhoto
+                          : _toggleVideo,
                     ),
                     Expanded(
                       child: Align(
@@ -292,11 +312,15 @@ class _CaptureScreenState extends State<CaptureScreen>
                             foregroundColor: fg,
                             disabledForegroundColor: Colors.white38,
                             textStyle: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          child: Text(_drafts.isEmpty
-                              ? 'Selesai'
-                              : 'Selesai (${_drafts.length})'),
+                          child: Text(
+                            _drafts.isEmpty
+                                ? 'Selesai'
+                                : 'Selesai (${_drafts.length})',
+                          ),
                         ),
                       ),
                     ),
@@ -316,9 +340,11 @@ class _CaptureScreenState extends State<CaptureScreen>
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(_cameraError!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, height: 1.5)),
+          child: Text(
+            _cameraError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, height: 1.5),
+          ),
         ),
       );
     }
@@ -370,28 +396,38 @@ class _TopBar extends StatelessWidget {
           Expanded(
             child: Center(
               child: recording
-                  ? Row(mainAxisSize: MainAxisSize.min, children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                            color: AppColors.accent, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(elapsed,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontFeatures: [FontFeature.tabularFigures()])),
-                    ])
-                  : targetLabel == null
-                      ? const SizedBox.shrink()
-                      : Text(
-                          'Ke: $targetLabel',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 14),
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppColors.accent,
+                            shape: BoxShape.circle,
+                          ),
                         ),
+                        const SizedBox(width: 8),
+                        Text(
+                          elapsed,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    )
+                  : targetLabel == null
+                  ? const SizedBox.shrink()
+                  : Text(
+                      'Ke: $targetLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 48),
@@ -426,7 +462,8 @@ class _DraftStrip extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                    child: MediaThumb(path: item.path, type: item.type)),
+                  child: MediaThumb(path: item.path, type: item.type),
+                ),
                 Positioned(
                   top: -8,
                   right: -8,
@@ -443,8 +480,11 @@ class _DraftStrip extends StatelessWidget {
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white54),
                         ),
-                        child: const Icon(Icons.close,
-                            size: 14, color: Colors.white),
+                        child: const Icon(
+                          Icons.close,
+                          size: 14,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -459,8 +499,11 @@ class _DraftStrip extends StatelessWidget {
 }
 
 class _ModeSwitch extends StatelessWidget {
-  const _ModeSwitch(
-      {required this.value, required this.enabled, required this.onChanged});
+  const _ModeSwitch({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
 
   final _Mode value;
   final bool enabled;
@@ -521,7 +564,9 @@ class _Shutter extends StatelessWidget {
             width: 58,
             height: 58,
             decoration: const BoxDecoration(
-                color: Colors.white, shape: BoxShape.circle),
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
           );
     return Semantics(
       button: true,

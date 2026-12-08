@@ -71,6 +71,8 @@ flutter run            # ke HP Android/emulator yang terhubung
 | `video_player` | ^2.14.1 | Memutar video di viewer | Plugin resmi; hanya diinisialisasi saat video dibuka |
 | `intl` | ^0.20.3 | Format tanggal Bahasa Indonesia | Paket Dart resmi |
 | `record` | ^7.2.0 | Merekam voice note (AAC `.m4a`) | Native MediaRecorder, ringan; pemutaran memakai `video_player` yang sudah ada |
+| `gal` | ^3.0.1 | Simpan ekspor halaman ke galeri | MediaStore; tanpa izin di Android 11+ |
+| `share_plus` | ^13.3.1 | Bagikan ekspor halaman lewat share sheet | Plugin komunitas Flutter yang paling umum |
 
 Dev: `flutter_test`, `flutter_lints` ^6.0.0.
 
@@ -81,7 +83,6 @@ Dev: `flutter_test`, `flutter_lints` ^6.0.0.
 | `perfect_freehand` | Coretan tangan halus | FR-11.2 |
 | `flutter_quill` / `appflowy_editor` | Rich text di dalam kotak teks halaman | FR-11.2 |
 | ML Kit Subject Segmentation / TFLite | Sticker cutout otomatis | FR-11.4 |
-| `share_plus` | Bagikan hasil ekspor halaman | FR-11.7 |
 | `google_sign_in` + `googleapis` (Drive) | Backup & restore | FR-09 |
 | `flutter_secure_storage` | Simpan token backup | NFR-03 |
 
@@ -158,7 +159,8 @@ Foreign key aktif (`PRAGMA foreign_keys = ON`). Perubahan skema memakai `onUpgra
 |---|---|---|
 | `CAMERA` | plugin `camera` | Saat membuka layar capture |
 | `RECORD_AUDIO` | plugin `camera`, `record` | Saat merekam video atau voice note |
-| Akses galeri | Tidak perlu (Photo Picker) | — |
+| Akses galeri (baca) | Tidak perlu (Photo Picker) | — |
+| `WRITE_EXTERNAL_STORAGE` (maxSdk 29) | app manifest, untuk `gal` | Simpan ekspor di Android 8–10 saja |
 | `INTERNET` | **Tidak ada di build rilis** | Ditambahkan nanti hanya untuk backup (FR-09) |
 
 ### 6.2 Ikon & splash

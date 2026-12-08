@@ -15,7 +15,9 @@ class BrandMark extends StatelessWidget {
     final ground = Theme.of(context).scaffoldBackgroundColor;
     return SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _BookPainter(ink: ink, ground: ground)),
+      child: CustomPaint(
+        painter: _BookPainter(ink: ink, ground: ground),
+      ),
     );
   }
 }
@@ -31,18 +33,24 @@ class _BookPainter extends CustomPainter {
     // Mark bounds in design space: x 22..84, y 11..89 -> fit into the box.
     const minX = 22.0, minY = 11.0, w = 62.0, h = 78.0;
     final scale = size.height / h;
-    canvas.translate((size.width - w * scale) / 2 - minX * scale, -minY * scale);
+    canvas.translate(
+      (size.width - w * scale) / 2 - minX * scale,
+      -minY * scale,
+    );
     canvas.scale(scale);
 
     final pages = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(56, 18, 26, 54), const Radius.circular(6));
+      const Rect.fromLTWH(56, 18, 26, 54),
+      const Radius.circular(6),
+    );
     canvas.drawRRect(pages, Paint()..color = ground);
     canvas.drawRRect(
-        pages,
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4);
+      pages,
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4,
+    );
 
     final ribbon = Path()
       ..moveTo(60, 71)
@@ -71,17 +79,19 @@ class _BookPainter extends CustomPainter {
       ..arcToPoint(const Offset(65, 43), radius: const Radius.circular(6))
       ..lineTo(65, 55);
     canvas.drawPath(
-        m,
-        Paint()
-          ..color = ground
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 6
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round);
+      m,
+      Paint()
+        ..color = ground
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
 
   @override
-  bool shouldRepaint(_BookPainter old) => old.ink != ink || old.ground != ground;
+  bool shouldRepaint(_BookPainter old) =>
+      old.ink != ink || old.ground != ground;
 }
 
 /// Mark + "moments" wordmark.
@@ -97,9 +107,7 @@ class BrandLockup extends StatelessWidget {
         const SizedBox(width: 10),
         Text(
           'moments',
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
+          style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontSize: 24, height: 1),
         ),
       ],

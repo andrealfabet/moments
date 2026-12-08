@@ -43,8 +43,10 @@ class _MediaTagsSheetState extends State<_MediaTagsSheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    await MomentsRepository.instance
-        .setMediaTags(widget.mediaId, _tags.effectiveTags);
+    await MomentsRepository.instance.setMediaTags(
+      widget.mediaId,
+      _tags.effectiveTags,
+    );
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -54,18 +56,21 @@ class _MediaTagsSheetState extends State<_MediaTagsSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: insets),
       child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
         child: ListView(
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            Text('Tag item ini',
-                style: Theme.of(context).textTheme.titleLarge),
+            Text('Tag item ini', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Minimal satu tag.',
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text(
+              'Minimal satu tag.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 16),
             TagEditor(controller: _tags, maxSuggestions: 4),
             const SizedBox(height: 16),

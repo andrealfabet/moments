@@ -42,15 +42,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void _reload() => setState(() => _data = _load());
 
   Future<_HomeData> _load() async => _HomeData(
-        moments: await _repo.momentSummaries(),
-        tags: await _repo.tagSummaries(),
-        draftCount: (await _repo.draftItems()).length,
-      );
+    moments: await _repo.momentSummaries(),
+    tags: await _repo.tagSummaries(),
+    draftCount: (await _repo.draftItems()).length,
+  );
 
   void _openCapture() => openCapture(context);
 
-  void _openNewMoment() => Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const NewMomentScreen()));
+  void _openNewMoment() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const NewMomentScreen()));
 
   Future<void> _confirmDiscardDraft(int count) async {
     final ok = await showDialog<bool>(
@@ -60,11 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
         content: Text('$count item yang belum disimpan akan dihapus.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Buang')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Buang'),
+          ),
         ],
       ),
     );
@@ -85,20 +87,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
                   sliver: SliverToBoxAdapter(
-                    child: Row(children: [
-                      const BrandLockup(),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: _openNewMoment,
-                        icon: const Icon(Icons.add, size: 20),
-                        label: const Text('Buat momen'),
-                        style: TextButton.styleFrom(
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onSurface,
-                          minimumSize: const Size(0, 48),
+                    child: Row(
+                      children: [
+                        const BrandLockup(),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _openNewMoment,
+                          icon: const Icon(Icons.add, size: 20),
+                          label: const Text('Buat momen'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onSurface,
+                            minimumSize: const Size(0, 48),
+                          ),
                         ),
-                      ),
-                    ]),
+                      ],
+                    ),
                   ),
                 ),
                 SliverToBoxAdapter(
@@ -134,8 +139,11 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeData {
-  const _HomeData(
-      {required this.moments, required this.tags, required this.draftCount});
+  const _HomeData({
+    required this.moments,
+    required this.tags,
+    required this.draftCount,
+  });
 
   final List<MomentSummary> moments;
   final List<TagSummary> tags;
@@ -167,8 +175,10 @@ class _ViewSwitcher extends StatelessWidget {
                 Text(
                   label,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-                      ),
+                    color: selected
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 AnimatedContainer(
@@ -186,18 +196,23 @@ class _ViewSwitcher extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(children: [
-        tab(_HomeView.moments, 'Momen'),
-        const SizedBox(width: 20),
-        tab(_HomeView.tags, 'Tag'),
-      ]),
+      child: Row(
+        children: [
+          tab(_HomeView.moments, 'Momen'),
+          const SizedBox(width: 20),
+          tab(_HomeView.tags, 'Tag'),
+        ],
+      ),
     );
   }
 }
 
 class _DraftBanner extends StatelessWidget {
-  const _DraftBanner(
-      {required this.count, required this.onResume, required this.onDiscard});
+  const _DraftBanner({
+    required this.count,
+    required this.onResume,
+    required this.onDiscard,
+  });
 
   final int count;
   final VoidCallback onResume;
@@ -216,18 +231,22 @@ class _DraftBanner extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                  color: AppColors.accent, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text('$count item belum disimpan')),
-            TextButton(onPressed: onDiscard, child: const Text('Buang')),
-            TextButton(onPressed: onResume, child: const Text('Lanjutkan')),
-          ]),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text('$count item belum disimpan')),
+              TextButton(onPressed: onDiscard, child: const Text('Buang')),
+              TextButton(onPressed: onResume, child: const Text('Lanjutkan')),
+            ],
+          ),
         ),
       ),
     );
@@ -250,8 +269,9 @@ class _EmptyState extends StatelessWidget {
             text,
             textAlign: TextAlign.center,
             style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                height: 1.5),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              height: 1.5,
+            ),
           ),
         ),
       ),
@@ -268,7 +288,8 @@ class _MomentList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return const _EmptyState(
-          text: 'Belum ada momen.\nTekan tombol rekam untuk mengabadikan yang pertama.');
+        text: 'Belum ada momen.\nTekan tombol rekam untuk mengabadikan yang pertama.',
+      );
     }
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -292,19 +313,28 @@ class _MomentCard extends StatelessWidget {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => MomentDetailScreen(momentId: m.id))),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MomentDetailScreen(momentId: m.id),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AspectRatio(
             aspectRatio: 4 / 3,
             child: MediaThumb(
-                path: summary.coverPath, type: summary.coverType, radius: 14),
+              path: summary.coverPath,
+              type: summary.coverType,
+              radius: 14,
+            ),
           ),
           const SizedBox(height: 12),
-          Text(m.name,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 20)),
+          Text(
+            m.name,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontSize: 20),
+          ),
           const SizedBox(height: 2),
           Text(
             '${formatMomentDate(m.dateKey)} · ${summary.mediaCount} item',
@@ -341,8 +371,11 @@ class _TagGrid extends StatelessWidget {
           final tag = items[i];
           return InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => TagDetailScreen(tag: tag.name))),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TagDetailScreen(tag: tag.name),
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -350,16 +383,23 @@ class _TagGrid extends StatelessWidget {
                   child: SizedBox(
                     width: double.infinity,
                     child: MediaThumb(
-                        path: tag.coverPath, type: tag.coverType, radius: 12),
+                      path: tag.coverPath,
+                      type: tag.coverType,
+                      radius: 12,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(tag.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium),
-                Text('${tag.mediaCount} item',
-                    style: TextStyle(color: muted, fontSize: 13)),
+                Text(
+                  tag.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  '${tag.mediaCount} item',
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
               ],
             ),
           );
@@ -394,7 +434,9 @@ class _CaptureButton extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: const BoxDecoration(
-                    color: AppColors.accent, shape: BoxShape.circle),
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
           ),

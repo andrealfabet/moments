@@ -30,7 +30,7 @@ class TagEditor extends StatefulWidget {
 /// Holds selected tags and the text being typed.
 class TagEditorController extends ChangeNotifier {
   TagEditorController([Iterable<String> initial = const []])
-      : _tags = [...initial];
+    : _tags = [...initial];
 
   final List<String> _tags;
   final TextEditingController text = TextEditingController();
@@ -97,13 +97,17 @@ class _TagEditorState extends State<TagEditor> {
 
   Future<void> _refreshSuggestions() async {
     final id = ++_query;
-    final result =
-        await _repo.suggestTags(_c.text.text, limit: widget.maxSuggestions + 4);
+    final result = await _repo.suggestTags(
+      _c.text.text,
+      limit: widget.maxSuggestions + 4,
+    );
     if (!mounted || id != _query) return;
-    setState(() => _suggestions = result
-        .where((t) => !_c.tags.contains(t))
-        .take(widget.maxSuggestions)
-        .toList());
+    setState(
+      () => _suggestions = result
+          .where((t) => !_c.tags.contains(t))
+          .take(widget.maxSuggestions)
+          .toList(),
+    );
   }
 
   void _add(String v) {
@@ -115,7 +119,8 @@ class _TagEditorState extends State<TagEditor> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final pending = _c.pending;
-    final showCreate = pending.isNotEmpty &&
+    final showCreate =
+        pending.isNotEmpty &&
         !_c.tags.contains(pending) &&
         !_suggestions.contains(pending);
     return Column(

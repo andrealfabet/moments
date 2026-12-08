@@ -43,8 +43,7 @@ class PageElementView extends StatelessWidget {
       case ElementType.drawing:
         return CustomPaint(painter: DrawingPainter(e.strokes));
       case ElementType.voice:
-        return VoiceNoteView(
-            note: voiceNotes[e.voiceId], height: size.height);
+        return VoiceNoteView(note: voiceNotes[e.voiceId], height: size.height);
       case ElementType.sticker:
         final ref = e.sticker ?? '';
         if (ref.startsWith('b:')) {
@@ -66,11 +65,14 @@ class PageElementView extends StatelessWidget {
         }
         return const _MissingSticker();
       case ElementType.text:
+        final style = elementTextStyle(e, pageWidth);
         return Text(
           e.text.isEmpty ? ' ' : e.text,
           textAlign: e.align,
           textScaler: TextScaler.noScaling,
-          style: elementTextStyle(e, pageWidth),
+          style: e.placeholder
+              ? style.copyWith(color: const Color(0xFFA8A39A))
+              : style,
         );
       case ElementType.photo:
         final b = photoFrameWidth(e, pageWidth);
@@ -78,7 +80,7 @@ class PageElementView extends StatelessWidget {
         // Decode in 160 px buckets so resizing does not re-decode every frame.
         final target = ((size.width * dpr) / 160).ceil() * 160;
         final image = media == null
-            ? const ColoredBox(color: Color(0xFFE7E5E0))
+            ? _PhotoSlot(size: size)
             : Image.file(
                 File(media!.path),
                 fit: BoxFit.cover,
@@ -93,9 +95,10 @@ class PageElementView extends StatelessWidget {
             boxShadow: e.frame
                 ? const [
                     BoxShadow(
-                        color: Color(0x22000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 2)),
+                      color: Color(0x22000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
                   ]
                 : null,
           ),
@@ -112,17 +115,22 @@ class PageElementView extends StatelessWidget {
 /// decoding a tiny version.
 Future<double> imageAspect(String path) {
   final completer = Completer<double>();
-  final stream = ResizeImage(FileImage(File(path)), width: 32)
-      .resolve(ImageConfiguration.empty);
+  final stream = ResizeImage(
+    FileImage(File(path)),
+    width: 32,
+  ).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
-  listener = ImageStreamListener((info, _) {
-    final ui.Image img = info.image;
-    completer.complete(img.height / img.width);
-    stream.removeListener(listener);
-  }, onError: (_, _) {
-    completer.complete(1);
-    stream.removeListener(listener);
-  });
+  listener = ImageStreamListener(
+    (info, _) {
+      final ui.Image img = info.image;
+      completer.complete(img.height / img.width);
+      stream.removeListener(listener);
+    },
+    onError: (_, _) {
+      completer.complete(1);
+      stream.removeListener(listener);
+    },
+  );
   stream.addListener(listener);
   return completer.future;
 }
@@ -132,11 +140,11 @@ class _MissingSticker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: const Color(0x33000000)),
-          borderRadius: BorderRadius.circular(8),
-        ),
-      );
+    decoration: BoxDecoration(
+      border: Border.all(color: const Color(0x33000000)),
+      borderRadius: BorderRadius.circular(8),
+    ),
+  );
 }
 
 /// Paints drawing strokes; coordinates are relative to the widget width.
@@ -161,8 +169,11 @@ class DrawingPainter extends CustomPainter {
       final pts = s.points;
       if (pts.isEmpty) continue;
       if (pts.length == 1) {
-        canvas.drawCircle(pts.first * k, s.width * k / 2,
-            Paint()..color = paint.color);
+        canvas.drawCircle(
+          pts.first * k,
+          s.width * k / 2,
+          Paint()..color = paint.color,
+        );
         continue;
       }
       // Smooth with quadratic curves through mid-points.
@@ -170,7 +181,11 @@ class DrawingPainter extends CustomPainter {
       for (var i = 1; i < pts.length - 1; i++) {
         final mid = (pts[i] + pts[i + 1]) / 2;
         path.quadraticBezierTo(
-            pts[i].dx * k, pts[i].dy * k, mid.dx * k, mid.dy * k);
+          pts[i].dx * k,
+          pts[i].dy * k,
+          mid.dx * k,
+          mid.dy * k,
+        );
       }
       path.lineTo(pts.last.dx * k, pts.last.dy * k);
       canvas.drawPath(path, paint);
@@ -179,4 +194,39 @@ class DrawingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DrawingPainter old) => true;
+}
+
+/// Empty photo slot of a template.
+class _PhotoSlot extends StatelessWidget {
+  const _PhotoSlot({required this.size});
+
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = (size.shortestSide * 0.22).clamp(14.0, 40.0);
+    return ColoredBox(
+      color: const Color(0xFFEDEBE6),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.add_photo_alternate_outlined,
+              size: icon,
+              color: const Color(0xFF8A867E),
+            ),
+            if (size.width > 120) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'Ketuk untuk pilih foto',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: 12, color: Color(0xFF8A867E)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

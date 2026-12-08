@@ -62,7 +62,13 @@ void main() {
 
     test('copyWith keeps content and changes id / position', () {
       final e = PageElement(
-          id: 'a', type: ElementType.text, x: 0.5, y: 0.5, w: 0.5, text: 'x');
+        id: 'a',
+        type: ElementType.text,
+        x: 0.5,
+        y: 0.5,
+        w: 0.5,
+        text: 'x',
+      );
       final c = e.copyWith(id: 'b', x: 0.6);
       expect(c.id, 'b');
       expect(c.x, 0.6);
@@ -74,7 +80,13 @@ void main() {
   group('layout', () {
     test('framed photo size keeps the image aspect inside the border', () {
       final e = PageElement(
-          id: 'p', type: ElementType.photo, x: 0.5, y: 0.5, w: 0.5, aspect: 2);
+        id: 'p',
+        type: ElementType.photo,
+        x: 0.5,
+        y: 0.5,
+        w: 0.5,
+        aspect: 2,
+      );
       const pageWidth = 400.0;
       final size = elementSize(e, pageWidth);
       final b = photoFrameWidth(e, pageWidth);
@@ -85,7 +97,14 @@ void main() {
     test('page grows below the lowest element and has a minimum height', () {
       expect(pageHeight([], 400, 560), 560);
       final low = PageElement(
-          id: 'p', type: ElementType.photo, x: 0.5, y: 3, w: 0.5, aspect: 1, frame: false);
+        id: 'p',
+        type: ElementType.photo,
+        x: 0.5,
+        y: 3,
+        w: 0.5,
+        aspect: 1,
+        frame: false,
+      );
       expect(pageHeight([low], 400, 560), greaterThan(3 * 400));
     });
   });
@@ -94,8 +113,14 @@ void main() {
     test('sticker and drawing round-trip', () {
       final page = DiaryPageData([
         PageElement(
-            id: 's', type: ElementType.sticker, x: 0.2, y: 0.3, w: 0.3,
-            sticker: 'b:heart', aspect: 0.28),
+          id: 's',
+          type: ElementType.sticker,
+          x: 0.2,
+          y: 0.3,
+          w: 0.3,
+          sticker: 'b:heart',
+          aspect: 0.28,
+        ),
         PageElement(
           id: 'd',
           type: ElementType.drawing,
@@ -104,11 +129,15 @@ void main() {
           w: 0.4,
           aspect: 0.5,
           strokes: [
-            DrawStroke(color: 'red', width: 0.02, points: const [
-              Offset(0.1, 0.1),
-              Offset(0.5, 0.25),
-              Offset(0.9, 0.4),
-            ]),
+            DrawStroke(
+              color: 'red',
+              width: 0.02,
+              points: const [
+                Offset(0.1, 0.1),
+                Offset(0.5, 0.25),
+                Offset(0.9, 0.4),
+              ],
+            ),
           ],
         ),
       ]);
@@ -124,13 +153,20 @@ void main() {
 
     test('sticker and drawing size follow width and aspect', () {
       final e = PageElement(
-          id: 's', type: ElementType.sticker, x: 0.5, y: 0.5, w: 0.5, aspect: 0.5);
+        id: 's',
+        type: ElementType.sticker,
+        x: 0.5,
+        y: 0.5,
+        w: 0.5,
+        aspect: 0.5,
+      );
       expect(elementSize(e, 400), const Size(200, 100));
     });
 
     test('unknown element type falls back to text instead of crashing', () {
       final page = DiaryPageData.parse(
-          '{"v":1,"elements":[{"id":"x","type":"future-type","x":0.5,"y":0.5,"w":0.5}]}');
+        '{"v":1,"elements":[{"id":"x","type":"future-type","x":0.5,"y":0.5,"w":0.5}]}',
+      );
       expect(page.elements.single.type, ElementType.text);
     });
   });
@@ -138,8 +174,14 @@ void main() {
   test('voice element round-trip', () {
     final page = DiaryPageData([
       PageElement(
-          id: 'v', type: ElementType.voice, x: 0.5, y: 0.5, w: 0.66,
-          aspect: voiceAspect, voiceId: 7),
+        id: 'v',
+        type: ElementType.voice,
+        x: 0.5,
+        y: 0.5,
+        w: 0.66,
+        aspect: voiceAspect,
+        voiceId: 7,
+      ),
     ]);
     final e = DiaryPageData.parse(page.toJson()).elements.single;
     expect(e.type, ElementType.voice);

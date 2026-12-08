@@ -25,9 +25,12 @@ class MediaGrid extends StatelessWidget {
           button: true,
           label: item.type == MediaType.video ? 'Video' : 'Foto',
           child: GestureDetector(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => MediaViewerScreen(items: items, initialIndex: i),
-            )),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    MediaViewerScreen(items: items, initialIndex: i),
+              ),
+            ),
             child: MediaThumb(path: item.path, type: item.type, radius: 4),
           ),
         );

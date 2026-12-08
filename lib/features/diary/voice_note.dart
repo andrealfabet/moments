@@ -95,7 +95,9 @@ class _VoiceNoteViewState extends State<VoiceNoteView> {
                   width: h * 0.72,
                   height: h * 0.72,
                   decoration: const BoxDecoration(
-                      color: AppColors.ink, shape: BoxShape.circle),
+                    color: AppColors.ink,
+                    shape: BoxShape.circle,
+                  ),
                   child: Icon(
                     _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                     color: Colors.white,
@@ -116,9 +118,11 @@ class _VoiceNoteViewState extends State<VoiceNoteView> {
             ),
             SizedBox(width: h * 0.22),
             Text(
-              formatDuration(_playing || _position > Duration.zero
-                  ? total - _position
-                  : total),
+              formatDuration(
+                _playing || _position > Duration.zero
+                    ? total - _position
+                    : total,
+              ),
               textScaler: TextScaler.noScaling,
               style: TextStyle(
                 fontSize: h * 0.28,
@@ -135,7 +139,11 @@ class _VoiceNoteViewState extends State<VoiceNoteView> {
 }
 
 class WaveformPainter extends CustomPainter {
-  const WaveformPainter({required this.bars, this.progress = 0, this.live = false});
+  const WaveformPainter({
+    required this.bars,
+    this.progress = 0,
+    this.live = false,
+  });
 
   final List<double> bars;
   final double progress;
@@ -146,8 +154,13 @@ class WaveformPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (bars.isEmpty) {
-      canvas.drawLine(Offset(0, size.height / 2), Offset(size.width, size.height / 2),
-          Paint()..color = const Color(0xFFCFCBC3)..strokeWidth = 2);
+      canvas.drawLine(
+        Offset(0, size.height / 2),
+        Offset(size.width, size.height / 2),
+        Paint()
+          ..color = const Color(0xFFCFCBC3)
+          ..strokeWidth = 2,
+      );
       return;
     }
     final n = bars.length;
@@ -159,7 +172,11 @@ class WaveformPainter extends CustomPainter {
       final h = math.max(barW, bars[i].clamp(0.0, 1.0) * size.height);
       final x = i * slot + slot / 2;
       final r = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(x, size.height / 2), width: barW, height: h),
+        Rect.fromCenter(
+          center: Offset(x, size.height / 2),
+          width: barW,
+          height: h,
+        ),
         Radius.circular(barW / 2),
       );
       canvas.drawRRect(r, live || (i + 0.5) / n <= progress ? played : rest);
@@ -223,7 +240,10 @@ class _RecordSheetState extends State<_RecordSheet> {
       return;
     }
     final dir = await getTemporaryDirectory();
-    _path = p.join(dir.path, 'voice_${DateTime.now().millisecondsSinceEpoch}.m4a');
+    _path = p.join(
+      dir.path,
+      'voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+    );
     await _recorder.start(
       const RecordConfig(
         encoder: AudioEncoder.aacLc,
@@ -262,7 +282,10 @@ class _RecordSheetState extends State<_RecordSheet> {
       setState(() => _recording = false);
       return;
     }
-    Navigator.pop(context, RecordedVoice(path, _watch.elapsed, _downsample(_levels)));
+    Navigator.pop(
+      context,
+      RecordedVoice(path, _watch.elapsed, _downsample(_levels)),
+    );
   }
 
   Future<void> _cancel() async {
@@ -278,7 +301,10 @@ class _RecordSheetState extends State<_RecordSheet> {
       for (var i = 0; i < _barCount; i++)
         () {
           final from = (i * levels.length / _barCount).floor();
-          final to = math.max(from + 1, ((i + 1) * levels.length / _barCount).floor());
+          final to = math.max(
+            from + 1,
+            ((i + 1) * levels.length / _barCount).floor(),
+          );
           final slice = levels.sublist(from, math.min(to, levels.length));
           return slice.isEmpty ? 0.1 : slice.reduce(math.max);
         }(),
@@ -302,7 +328,8 @@ class _RecordSheetState extends State<_RecordSheet> {
             height: 48,
             width: double.infinity,
             child: CustomPaint(
-                painter: WaveformPainter(bars: live, live: true)),
+              painter: WaveformPainter(bars: live, live: true),
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -318,7 +345,10 @@ class _RecordSheetState extends State<_RecordSheet> {
           Row(
             children: [
               Expanded(
-                child: TextButton(onPressed: _cancel, child: const Text('Batal')),
+                child: TextButton(
+                  onPressed: _cancel,
+                  child: const Text('Batal'),
+                ),
               ),
               Semantics(
                 button: true,
@@ -339,7 +369,9 @@ class _RecordSheetState extends State<_RecordSheet> {
                       height: _recording ? 26 : 52,
                       decoration: BoxDecoration(
                         color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(_recording ? 6 : 26),
+                        borderRadius: BorderRadius.circular(
+                          _recording ? 6 : 26,
+                        ),
                       ),
                     ),
                   ),
@@ -350,7 +382,9 @@ class _RecordSheetState extends State<_RecordSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            _recording ? 'Ketuk untuk berhenti & menempel' : 'Ketuk untuk mulai (maks. 10 menit)',
+            _recording
+                ? 'Ketuk untuk berhenti & menempel'
+                : 'Ketuk untuk mulai (maks. 10 menit)',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
         ],

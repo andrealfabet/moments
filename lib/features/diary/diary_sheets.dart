@@ -39,7 +39,11 @@ class _TextEditSheetState extends State<_TextEditSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        20,
+        0,
+        20,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,21 +57,23 @@ class _TextEditSheetState extends State<_TextEditSheet> {
             decoration: const InputDecoration(hintText: 'Tulis sesuatu…'),
           ),
           const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Batal'),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Batal'),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, _c.text),
-                child: const Text('Selesai'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context, _c.text),
+                  child: const Text('Selesai'),
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ],
       ),
     );
@@ -76,14 +82,17 @@ class _TextEditSheetState extends State<_TextEditSheet> {
 
 /// Pick one photo of the moment to paste on the page.
 Future<MediaItem?> showPhotoPickSheet(
-    BuildContext context, List<MediaItem> photos) {
+  BuildContext context,
+  List<MediaItem> photos,
+) {
   return showModalBottomSheet<MediaItem>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => ConstrainedBox(
-      constraints:
-          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
       child: photos.isEmpty
           ? const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 40),
@@ -107,7 +116,10 @@ Future<MediaItem?> showPhotoPickSheet(
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context, photos[i]),
                   child: MediaThumb(
-                      path: photos[i].path, type: photos[i].type, radius: 4),
+                    path: photos[i].path,
+                    type: photos[i].type,
+                    radius: 4,
+                  ),
                 ),
               ),
             ),
@@ -161,23 +173,24 @@ Future<String?> showColorSheet(BuildContext context, String current) {
 class StickerChoice {
   const StickerChoice.sticker(String this.ref) : createFromPhoto = false;
 
-  const StickerChoice.create()
-      : ref = null,
-        createFromPhoto = true;
+  const StickerChoice.create() : ref = null, createFromPhoto = true;
 
   final String? ref;
   final bool createFromPhoto;
 }
 
 Future<StickerChoice?> showStickerSheet(
-    BuildContext context, List<CustomSticker> custom) {
+  BuildContext context,
+  List<CustomSticker> custom,
+) {
   return showModalBottomSheet<StickerChoice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => ConstrainedBox(
-      constraints:
-          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+      ),
       child: _StickerSheet(custom: custom),
     ),
   );
@@ -192,14 +205,14 @@ class _StickerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     Widget cell(String label, Widget child, StickerChoice choice) => Semantics(
-          button: true,
-          label: label,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => Navigator.pop(context, choice),
-            child: Padding(padding: const EdgeInsets.all(10), child: child),
-          ),
-        );
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => Navigator.pop(context, choice),
+        child: Padding(padding: const EdgeInsets.all(10), child: child),
+      ),
+    );
 
     return CustomScrollView(
       shrinkWrap: true,
@@ -207,18 +220,25 @@ class _StickerSheet extends StatelessWidget {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           sliver: SliverToBoxAdapter(
-            child: Row(children: [
-              Expanded(
-                  child: Text('Stiker',
-                      style: Theme.of(context).textTheme.titleLarge)),
-              TextButton.icon(
-                onPressed: () =>
-                    Navigator.pop(context, const StickerChoice.create()),
-                icon: const Icon(Icons.content_cut, size: 18),
-                label: const Text('Buat dari foto'),
-                style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
-              ),
-            ]),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Stiker',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () =>
+                      Navigator.pop(context, const StickerChoice.create()),
+                  icon: const Icon(Icons.content_cut, size: 18),
+                  label: const Text('Buat dari foto'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (custom.isNotEmpty) ...[
@@ -229,9 +249,15 @@ class _StickerSheet extends StatelessWidget {
               crossAxisCount: 4,
               children: [
                 for (final s in custom)
-                  cell('Stiker buatan sendiri',
-                      Image.file(File(s.path), fit: BoxFit.contain, cacheWidth: 200),
-                      StickerChoice.sticker('c:${s.id}')),
+                  cell(
+                    'Stiker buatan sendiri',
+                    Image.file(
+                      File(s.path),
+                      fit: BoxFit.contain,
+                      cacheWidth: 200,
+                    ),
+                    StickerChoice.sticker('c:${s.id}'),
+                  ),
               ],
             ),
           ),
@@ -261,12 +287,15 @@ class _StickerSheet extends StatelessWidget {
   }
 
   Widget _label(BuildContext context, String text) => SliverPadding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-        sliver: SliverToBoxAdapter(
-          child: Text(text,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 13)),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+    sliver: SliverToBoxAdapter(
+      child: Text(
+        text,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 13,
         ),
-      );
+      ),
+    ),
+  );
 }

@@ -53,14 +53,17 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Hapus momen?'),
         content: Text(
-            '"${moment.name}" beserta semua foto dan videonya akan dihapus dari aplikasi.'),
+          '"${moment.name}" beserta semua foto dan videonya akan dihapus dari aplikasi.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Hapus')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
         ],
       ),
     );
@@ -83,9 +86,12 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                 PopupMenuButton<String>(
                   tooltip: 'Lainnya',
                   onSelected: (v) => v == 'edit'
-                      ? Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) =>
-                              EditMomentScreen(moment: data.moment)))
+                      ? Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                EditMomentScreen(moment: data.moment),
+                          ),
+                        )
                       : _delete(data.moment),
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'edit', child: Text('Edit momen')),
@@ -104,10 +110,10 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(data.moment.name,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium),
+                            Text(
+                              data.moment.name,
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
                             const SizedBox(height: 4),
                             Text(
                               '${formatMomentDate(data.moment.dateKey)} · ${data.media.length} item',
@@ -122,7 +128,9 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                                 target: CaptureTarget.existing(
                                   momentId: data.moment.id,
                                   label: momentLabel(
-                                      data.moment.name, data.moment.dateKey),
+                                    data.moment.name,
+                                    data.moment.dateKey,
+                                  ),
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
@@ -130,10 +138,13 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                                 side: BorderSide(color: scheme.outline),
                                 minimumSize: const Size(0, 44),
                                 shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
-                              icon: const Icon(Icons.add_a_photo_outlined,
-                                  size: 20),
+                              icon: const Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 20,
+                              ),
                               label: const Text('Tambah media'),
                             ),
                             if (data.tags.isNotEmpty) ...[
@@ -146,9 +157,12 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                                     ActionChip(
                                       label: Text(t),
                                       onPressed: () => Navigator.of(context)
-                                          .push(MaterialPageRoute<void>(
+                                          .push(
+                                            MaterialPageRoute<void>(
                                               builder: (_) =>
-                                                  TagDetailScreen(tag: t))),
+                                                  TagDetailScreen(tag: t),
+                                            ),
+                                          ),
                                     ),
                                 ],
                               ),
@@ -195,32 +209,41 @@ class _DiaryCard extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => DiaryPageScreen(momentId: moment.id))),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => DiaryPageScreen(momentId: moment.id),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(children: [
-            Icon(Icons.auto_stories_outlined, color: scheme.onSurface),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Halaman diary',
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    count == 0
-                        ? 'Masih kosong. Tempel foto dan tulis ceritanya.'
-                        : '$count elemen',
-                    style: TextStyle(
-                        color: scheme.onSurfaceVariant, fontSize: 13),
-                  ),
-                ],
+          child: Row(
+            children: [
+              Icon(Icons.auto_stories_outlined, color: scheme.onSurface),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Halaman diary',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      count == 0
+                          ? 'Masih kosong. Tempel foto dan tulis ceritanya.'
+                          : '$count elemen',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-          ]),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
+          ),
         ),
       ),
     );

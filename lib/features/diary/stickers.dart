@@ -76,14 +76,21 @@ void _tape(Canvas canvas, Color color, {bool dots = false}) {
 
 final builtinStickers = <BuiltinSticker>[
   BuiltinSticker('heart', 'Hati', (c) => c.drawPath(_heart(), _fill(_red))),
-  BuiltinSticker('star', 'Bintang',
-      (c) => c.drawPath(_star(const Offset(50, 52), 44, 19, 5), _fill(_yellow))),
+  BuiltinSticker(
+    'star',
+    'Bintang',
+    (c) => c.drawPath(_star(const Offset(50, 52), 44, 19, 5), _fill(_yellow)),
+  ),
   BuiltinSticker('sun', 'Matahari', (c) {
     final ray = _stroke(_yellow, 7);
     for (var i = 0; i < 8; i++) {
       final a = i * math.pi / 4;
       final d = Offset(math.cos(a), math.sin(a));
-      c.drawLine(const Offset(50, 50) + d * 32, const Offset(50, 50) + d * 46, ray);
+      c.drawLine(
+        const Offset(50, 50) + d * 32,
+        const Offset(50, 50) + d * 46,
+        ray,
+      );
     }
     c.drawCircle(const Offset(50, 50), 22, _fill(_yellow));
   }),
@@ -96,13 +103,19 @@ final builtinStickers = <BuiltinSticker>[
     c.drawPath(path, _fill(_white));
     c.drawPath(path, _stroke(_ink, 3));
   }, aspect: 0.86),
-  BuiltinSticker('sparkle', 'Kilau',
-      (c) => c.drawPath(_star(const Offset(50, 50), 46, 10, 4), _fill(_ink))),
+  BuiltinSticker(
+    'sparkle',
+    'Kilau',
+    (c) => c.drawPath(_star(const Offset(50, 50), 46, 10, 4), _fill(_ink)),
+  ),
   BuiltinSticker('flower', 'Bunga', (c) {
     for (var i = 0; i < 5; i++) {
       final a = -math.pi / 2 + i * 2 * math.pi / 5;
       c.drawCircle(
-          Offset(50 + math.cos(a) * 24, 50 + math.sin(a) * 24), 19, _fill(_pink));
+        Offset(50 + math.cos(a) * 24, 50 + math.sin(a) * 24),
+        19,
+        _fill(_pink),
+      );
     }
     c.drawCircle(const Offset(50, 50), 13, _fill(_yellow));
   }),
@@ -110,40 +123,49 @@ final builtinStickers = <BuiltinSticker>[
     c.drawCircle(const Offset(50, 50), 44, _fill(_yellow));
     c.drawCircle(const Offset(36, 42), 5, _fill(_ink));
     c.drawCircle(const Offset(64, 42), 5, _fill(_ink));
-    c.drawArc(const Rect.fromLTWH(30, 40, 40, 30), 0.2, math.pi - 0.4, false,
-        _stroke(_ink, 5));
+    c.drawArc(
+      const Rect.fromLTWH(30, 40, 40, 30),
+      0.2,
+      math.pi - 0.4,
+      false,
+      _stroke(_ink, 5),
+    );
   }),
   BuiltinSticker('check', 'Centang', (c) {
     c.drawCircle(const Offset(50, 50), 44, _fill(_green));
     c.drawPath(
-        Path()
-          ..moveTo(30, 52)
-          ..lineTo(45, 66)
-          ..lineTo(71, 36),
-        _stroke(_white, 9));
+      Path()
+        ..moveTo(30, 52)
+        ..lineTo(45, 66)
+        ..lineTo(71, 36),
+      _stroke(_white, 9),
+    );
   }),
   BuiltinSticker('arrow', 'Panah', (c) {
     final p = _stroke(_ink, 5);
     c.drawPath(
-        Path()
-          ..moveTo(10, 70)
-          ..quadraticBezierTo(40, 8, 86, 32),
-        p);
+      Path()
+        ..moveTo(10, 70)
+        ..quadraticBezierTo(40, 8, 86, 32),
+      p,
+    );
     c.drawPath(
-        Path()
-          ..moveTo(70, 20)
-          ..lineTo(88, 33)
-          ..lineTo(72, 47),
-        p);
+      Path()
+        ..moveTo(70, 20)
+        ..lineTo(88, 33)
+        ..lineTo(72, 47),
+      p,
+    );
   }, aspect: 0.8),
   BuiltinSticker('circle', 'Lingkari', (c) {
     c.drawPath(
-        Path()
-          ..moveTo(80, 18)
-          ..cubicTo(40, 2, 4, 20, 6, 38)
-          ..cubicTo(8, 58, 60, 62, 88, 44)
-          ..cubicTo(100, 34, 92, 18, 66, 12),
-        _stroke(_red, 4));
+      Path()
+        ..moveTo(80, 18)
+        ..cubicTo(40, 2, 4, 20, 6, 38)
+        ..cubicTo(8, 58, 60, 62, 88, 44)
+        ..cubicTo(100, 34, 92, 18, 66, 12),
+      _stroke(_red, 4),
+    );
   }, aspect: 0.62),
   BuiltinSticker('bubble', 'Balon kata', (c) {
     final path = Path()
@@ -154,12 +176,24 @@ final builtinStickers = <BuiltinSticker>[
     c.drawPath(path, _fill(_white));
     c.drawPath(path, _stroke(_ink, 3));
   }, aspect: 0.9),
-  BuiltinSticker('tape-red', 'Selotip merah', (c) => _tape(c, _red),
-      aspect: 0.28),
-  BuiltinSticker('tape-blue', 'Selotip biru', (c) => _tape(c, _blue),
-      aspect: 0.28),
-  BuiltinSticker('tape-dots', 'Selotip titik', (c) => _tape(c, _yellow, dots: true),
-      aspect: 0.28),
+  BuiltinSticker(
+    'tape-red',
+    'Selotip merah',
+    (c) => _tape(c, _red),
+    aspect: 0.28,
+  ),
+  BuiltinSticker(
+    'tape-blue',
+    'Selotip biru',
+    (c) => _tape(c, _blue),
+    aspect: 0.28,
+  ),
+  BuiltinSticker(
+    'tape-dots',
+    'Selotip titik',
+    (c) => _tape(c, _yellow, dots: true),
+    aspect: 0.28,
+  ),
 ];
 
 final builtinStickerById = {for (final s in builtinStickers) s.id: s};

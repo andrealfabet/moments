@@ -52,11 +52,15 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.tag,
-                          style: Theme.of(context).textTheme.headlineMedium),
+                      Text(
+                        widget.tag,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
                       const SizedBox(height: 4),
-                      Text('$total item · ${groups.length} momen',
-                          style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(
+                        '$total item · ${groups.length} momen',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
                     ],
                   ),
                 ),
@@ -67,14 +71,18 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
                   sliver: SliverToBoxAdapter(
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                      title: Text(g.moment.name,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      title: Text(
+                        g.moment.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       subtitle: Text(formatMomentDate(g.moment.dateKey)),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  MomentDetailScreen(momentId: g.moment.id))),
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              MomentDetailScreen(momentId: g.moment.id),
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -489,6 +489,8 @@ Target: **minimalis, tenang di mata, tidak terasa "AI slop"/template generik**, 
 | 2026-12-08 | Sticker bawaan: desain sendiri + aset gratis Flaticon (dengan atribusi) | Keputusan pengguna |
 | 2026-12-08 | Aplikasi harus ringan (NFR-11 s.d. NFR-14); minSdk Android 26 | Keputusan pengguna; minSdk 26 memungkinkan ikon full vector (tanpa PNG) |
 | 2026-12-08 | Implementasi dimulai: Flutter, Android dulu | Keputusan pengguna |
+| 2026-12-08 | Template diterapkan sebagai elemen awal yang tetap bebas diedit; ditambahkan di bawah isi yang ada | Memenuhi FR-11.1 tanpa dua mode editor; tidak menimpa konten |
+| 2026-12-08 | Sticker buatan sendiri: cutout manual (lasso) dulu; otomatis menunggu Open Question 25 | Tetap 100 % offline tanpa menambah ukuran app |
 
 ---
 

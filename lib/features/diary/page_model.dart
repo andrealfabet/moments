@@ -34,9 +34,9 @@ class DiaryPageData {
   }
 
   String toJson() => jsonEncode({
-        'v': currentVersion,
-        'elements': [for (final e in elements) e.toJson()],
-      });
+    'v': currentVersion,
+    'elements': [for (final e in elements) e.toJson()],
+  });
 
   /// Plain text of all text elements (for search, FR-06).
   String get plainText => elements
@@ -57,12 +57,12 @@ class DrawStroke {
   final List<Offset> points;
 
   Map<String, Object?> toJson() => {
-        'c': color,
-        'w': _round(width),
-        'p': [
-          for (final pt in points) ...[_round(pt.dx), _round(pt.dy)],
-        ],
-      };
+    'c': color,
+    'w': _round(width),
+    'p': [
+      for (final pt in points) ...[_round(pt.dx), _round(pt.dy)],
+    ],
+  };
 
   factory DrawStroke.fromJson(Map<String, Object?> j) {
     final raw = (j['p'] as List? ?? const []).cast<num>();
@@ -122,6 +122,7 @@ class PageElement {
     this.bold = false,
     this.align = TextAlign.left,
     this.font = PageFont.sans,
+    this.placeholder = false,
     this.sticker,
     this.voiceId,
     List<DrawStroke>? strokes,
@@ -147,6 +148,9 @@ class PageElement {
   TextAlign align;
   PageFont font;
 
+  /// Template hint text (shown faded; replaced when the user writes).
+  bool placeholder;
+
   // sticker: `b:<builtin id>` or `c:<custom sticker id>`; uses [aspect]
   String? sticker;
 
@@ -160,44 +164,45 @@ class PageElement {
       '${DateTime.now().microsecondsSinceEpoch}${math.Random().nextInt(999)}';
 
   PageElement copyWith({String? id, double? x, double? y}) =>
-      PageElement.fromJson({...toJson(), 'id': id ?? this.id, 'x': x ?? this.x, 'y': y ?? this.y});
+      PageElement.fromJson({
+        ...toJson(),
+        'id': id ?? this.id,
+        'x': x ?? this.x,
+        'y': y ?? this.y,
+      });
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'type': type.name,
-        'x': x,
-        'y': y,
-        'w': w,
-        'rot': rotation,
-        if (type == ElementType.photo) ...{
-          'mediaId': mediaId,
-          'aspect': aspect,
-          'frame': frame,
-        },
-        if (type == ElementType.sticker) ...{
-          'sticker': sticker,
-          'aspect': aspect,
-        },
-        if (type == ElementType.voice) ...{
-          'voiceId': voiceId,
-          'aspect': aspect,
-        },
-        if (type == ElementType.drawing) ...{
-          'aspect': aspect,
-          'strokes': [for (final s in strokes) s.toJson()],
-        },
-        if (type == ElementType.text) ...{
-          'text': text,
-          'size': fontSize,
-          'color': color,
-          'bold': bold,
-          'align': align.name,
-          'font': font.name,
-        },
-      };
+    'id': id,
+    'type': type.name,
+    'x': x,
+    'y': y,
+    'w': w,
+    'rot': rotation,
+    if (type == ElementType.photo) ...{
+      'mediaId': mediaId,
+      'aspect': aspect,
+      'frame': frame,
+    },
+    if (type == ElementType.sticker) ...{'sticker': sticker, 'aspect': aspect},
+    if (type == ElementType.voice) ...{'voiceId': voiceId, 'aspect': aspect},
+    if (type == ElementType.drawing) ...{
+      'aspect': aspect,
+      'strokes': [for (final s in strokes) s.toJson()],
+    },
+    if (type == ElementType.text) ...{
+      'text': text,
+      'size': fontSize,
+      'color': color,
+      'bold': bold,
+      'align': align.name,
+      'font': font.name,
+      if (placeholder) 'ph': true,
+    },
+  };
 
   factory PageElement.fromJson(Map<String, Object?> j) {
-    double d(String k, double fallback) => (j[k] as num?)?.toDouble() ?? fallback;
+    double d(String k, double fallback) =>
+        (j[k] as num?)?.toDouble() ?? fallback;
     return PageElement(
       id: j['id'] as String? ?? newId(),
       type: ElementType.values.asNameMap()[j['type']] ?? ElementType.text,
@@ -214,6 +219,7 @@ class PageElement {
       bold: j['bold'] as bool? ?? false,
       align: TextAlign.values.asNameMap()[j['align']] ?? TextAlign.left,
       font: PageFont.values.asNameMap()[j['font']] ?? PageFont.sans,
+      placeholder: j['ph'] as bool? ?? false,
       sticker: j['sticker'] as String?,
       voiceId: j['voiceId'] as int?,
       strokes: [
@@ -226,17 +232,28 @@ class PageElement {
 
 /// Text style of a text element for a page of [pageWidth] px.
 TextStyle elementTextStyle(PageElement e, double pageWidth) => TextStyle(
-      fontFamily: e.font.family,
-      fontSize: e.fontSize * pageWidth,
-      height: 1.3,
-      fontWeight: e.bold ? FontWeight.w700 : FontWeight.w400,
-      color: pageColors[e.color] ?? AppColors.ink,
-      letterSpacing: e.font == PageFont.display ? -0.2 : 0,
-    );
+  fontFamily: e.font.family,
+  fontSize: e.fontSize * pageWidth,
+  height: 1.3,
+  fontWeight: e.bold ? FontWeight.w700 : FontWeight.w400,
+  color: pageColors[e.color] ?? AppColors.ink,
+  letterSpacing: e.font == PageFont.display ? -0.2 : 0,
+);
 
 /// Border width of a framed photo (px).
 double photoFrameWidth(PageElement e, double pageWidth) =>
     e.frame ? math.max(3, e.w * pageWidth * 0.035) : 0;
+
+/// Bottom of the content in page-width units (0 for an empty page).
+double contentBottom(List<PageElement> elements) {
+  var bottom = 0.0;
+  for (final e in elements) {
+    final s = elementSize(e, 1000);
+    final radius = math.sqrt(s.width * s.width + s.height * s.height) / 2;
+    bottom = math.max(bottom, e.y + radius / 1000);
+  }
+  return bottom;
+}
 
 /// Unrotated size of an element in px. Text is measured with the same style
 /// and width used for painting, ignoring the system text scale so the page
@@ -254,8 +271,9 @@ Size elementSize(PageElement e, double pageWidth) {
     case ElementType.text:
       final tp = TextPainter(
         text: TextSpan(
-            text: e.text.isEmpty ? ' ' : e.text,
-            style: elementTextStyle(e, pageWidth)),
+          text: e.text.isEmpty ? ' ' : e.text,
+          style: elementTextStyle(e, pageWidth),
+        ),
         textAlign: e.align,
         textDirection: TextDirection.ltr,
         textScaler: TextScaler.noScaling,
@@ -268,7 +286,11 @@ Size elementSize(PageElement e, double pageWidth) {
 
 /// Page height (px): lowest element bound + room to keep writing, never
 /// shorter than [minHeight].
-double pageHeight(List<PageElement> elements, double pageWidth, double minHeight) {
+double pageHeight(
+  List<PageElement> elements,
+  double pageWidth,
+  double minHeight,
+) {
   var bottom = 0.0;
   for (final e in elements) {
     final s = elementSize(e, pageWidth);
