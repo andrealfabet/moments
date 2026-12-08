@@ -140,6 +140,7 @@ lib/
 | `stickers` (v2) | id, path, created_at | Self-made stickers (PNG in `stickers/`), spec 006 |
 | `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Diary page voice recordings (`.m4a` in `media/`), spec 007 |
 | `settings` (v4) | key, value | Small preferences, e.g. `home.moment_layout`, spec 009 |
+| `moments.notes_text` (v5) | plain text of the diary page | Kept in sync with `notes`; used by search, spec 010 |
 
 Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade` with a version number.
 

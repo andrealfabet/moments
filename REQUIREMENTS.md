@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.1 — under discussion |
+| Status | Draft v1.2 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -218,6 +218,7 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 
 ### FR-06 — Search
 - Search by moment name, tag, and text in notes.
+- Implemented (spec 010): search screen from the Home header; case-insensitive "contains" match on moment names and diary-page text (snippet with highlighted match) and on tags.
 
 ### FR-07 — Delete
 - Delete media or moments together with their files.
@@ -513,3 +514,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 0.9 | 2026-12-08 | Final logo Book 1; extending page; template carousel; export (FR-11.7); lightweight NFRs 11–14; implementation started |
 | 1.0 | 2026-12-08 | All documentation and app UI translated to English |
 | 1.1 | 2026-12-08 | FR-04: grid / sticky-note list layouts for moments |
+| 1.2 | 2026-12-08 | FR-06 search implemented |

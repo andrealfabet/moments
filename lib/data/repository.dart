@@ -10,6 +10,7 @@ import '../core/dates.dart';
 import '../core/tag_normalizer.dart';
 import 'database.dart';
 import 'models.dart';
+import 'notes_text.dart';
 
 /// Another moment already uses the requested name + date.
 class MomentConflict implements Exception {
@@ -276,15 +277,27 @@ class MomentsRepository {
 
   // ---------------------------------------------------------------- reads
 
-  Future<List<MomentSummary>> momentSummaries() async {
+  /// Moments for the Home list. With [search], only moments whose name or
+  /// diary-page text contains it (case-insensitive, FR-06).
+  Future<List<MomentSummary>> momentSummaries({String? search}) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final q = (search ?? '').trim().toLowerCase();
+    final where = q.isEmpty
+        ? ''
+        : r"WHERE mo.name_key LIKE ? ESCAPE '\' "
+              r"OR lower(mo.notes_text) LIKE ? ESCAPE '\'";
+    final like = '%${escapeLike(q)}%';
+    final rows = await db.rawQuery(
+      '''
       SELECT mo.*,
         (SELECT COUNT(*) FROM media WHERE moment_id = mo.id) AS media_count,
         c.path AS cover_path, c.type AS cover_type
       FROM moments mo
       LEFT JOIN media c ON c.id = mo.cover_media_id
-      ORDER BY mo.moment_date DESC, mo.updated_at DESC''');
+      $where
+      ORDER BY mo.moment_date DESC, mo.updated_at DESC''',
+      q.isEmpty ? null : [like, like],
+    );
     return rows
         .map(
           (r) => MomentSummary(
@@ -299,9 +312,13 @@ class MomentsRepository {
         .toList();
   }
 
-  Future<List<TagSummary>> tagSummaries() async {
+  /// Tags for the Home grid; with [search], only tags containing it.
+  Future<List<TagSummary>> tagSummaries({String? search}) async {
     final db = await _database;
-    final rows = await db.rawQuery('''
+    final q = normalizeTag(search ?? '');
+    final where = q.isEmpty ? '' : r"WHERE t.name LIKE ? ESCAPE '\'";
+    final rows = await db.rawQuery(
+      '''
       SELECT t.name, COUNT(m.id) AS media_count,
         (SELECT m2.path FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
          WHERE mt2.tag_id = t.id AND m2.is_draft = 0
@@ -312,8 +329,11 @@ class MomentsRepository {
       FROM tags t
       JOIN media_tags mt ON mt.tag_id = t.id
       JOIN media m ON m.id = mt.media_id AND m.is_draft = 0
+      $where
       GROUP BY t.id
-      ORDER BY MAX(m.created_at) DESC''');
+      ORDER BY MAX(m.created_at) DESC''',
+      q.isEmpty ? null : ['%${escapeLike(q)}%'],
+    );
     return rows
         .map(
           (r) => TagSummary(
@@ -496,7 +516,12 @@ class MomentsRepository {
               as String?;
       await txn.update(
         'moments',
-        {'notes': mergeNotesJson(notesOf(intoId), notesOf(fromId))},
+        {
+          'notes': mergeNotesJson(notesOf(intoId), notesOf(fromId)),
+          'notes_text': notesPlainText(
+            mergeNotesJson(notesOf(intoId), notesOf(fromId)),
+          ),
+        },
         where: 'id = ?',
         whereArgs: [intoId],
       );
@@ -562,7 +587,7 @@ class MomentsRepository {
     final db = await _database;
     await db.update(
       'moments',
-      {'notes': json, 'updated_at': _now},
+      {'notes': json, 'notes_text': notesPlainText(json), 'updated_at': _now},
       where: 'id = ?',
       whereArgs: [momentId],
     );
@@ -760,3 +785,7 @@ String? mergeNotesJson(String? into, String? from) {
     'elements': [...a, ...b],
   });
 }
+
+/// Escapes `%`, `_` and `\` for a LIKE pattern used with `ESCAPE '\'`.
+String escapeLike(String s) =>
+    s.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');

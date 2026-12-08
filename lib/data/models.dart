@@ -26,6 +26,7 @@ class Moment {
     required this.createdAt,
     this.coverMediaId,
     this.notes,
+    this.notesText,
   });
 
   final int id;
@@ -37,6 +38,9 @@ class Moment {
   /// Diary page JSON (FR-11), `null` when the page is empty.
   final String? notes;
 
+  /// Plain text of the diary page (search snippets).
+  final String? notesText;
+
   factory Moment.fromRow(Map<String, Object?> r) => Moment(
     id: r['id'] as int,
     name: r['name'] as String,
@@ -44,6 +48,7 @@ class Moment {
     createdAt: r['created_at'] as int,
     coverMediaId: r['cover_media_id'] as int?,
     notes: r['notes'] as String?,
+    notesText: r['notes_text'] as String?,
   );
 }
 

@@ -14,6 +14,7 @@ One document per work task. Numbered sequentially.
 | [007](007-diary-voice-note.md) | Diary page (c): voice note | Done (build & tests via CI) |
 | [008](008-diary-templates-export.md) | Diary page (d): template carousel & export | Done (build & tests via CI) |
 | [009](009-moment-list-layouts.md) | Moments tab: grid or sticky-note list | Done (build & tests via CI) |
+| [010](010-search.md) | Search: moments, tags, diary text | Done (build & tests via CI) |
 
 ## Template
 ```markdown

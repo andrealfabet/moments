@@ -10,6 +10,7 @@ import '../../widgets/media_thumb.dart';
 import '../capture/capture_flow.dart';
 import '../moment/moment_detail_screen.dart';
 import '../moment/new_moment_screen.dart';
+import '../search/search_screen.dart';
 import '../tag/tag_detail_screen.dart';
 
 enum _HomeView { moments, tags }
@@ -110,6 +111,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         const BrandLockup(),
                         const Spacer(),
+                        IconButton(
+                          tooltip: 'Search',
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SearchScreen(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.search),
+                        ),
                         TextButton.icon(
                           onPressed: _openNewMoment,
                           icon: const Icon(Icons.add, size: 20),
