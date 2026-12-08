@@ -7,6 +7,7 @@ Satu dokumen per task pengerjaan. Penomoran berurutan.
 | [000](000-project-scaffold.md) | Scaffold proyek Flutter | Selesai |
 | [001](001-android-app-icon.md) | Ikon aplikasi & splash Android | Selesai (build belum diverifikasi) |
 | [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Selesai (build & test belum diverifikasi) |
+| [003](003-ci-android-build.md) | CI build Android di GitHub Actions | Selesai (aktif setelah push) |
 
 ## Template
 ```markdown

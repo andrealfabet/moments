@@ -206,4 +206,6 @@ Tipografi: Space Grotesk untuk judul (display/headline/title), font sistem untuk
 
 ## 11. Kendala Lingkungan (diketahui)
 - **Endpoint security (Symantec/Broadcom) memblokir executable engine Flutter** di `%USERPROFILE%\dev\flutter\bin\cache\artifacts\engine\windows-x64\` (`impellerc.exe`, `gen_snapshot.exe`, `font-subset.exe`, `flutter_tester.exe`) → `flutter build` dan `flutter test` gagal dengan "Access is denied". `flutter analyze` tetap jalan.
-- Solusi: minta IT menambahkan folder Flutter SDK ke daftar pengecualian (allowlist) endpoint security, lalu jalankan ulang build & test.
+- Solusi:
+  - **Sekarang:** build, test, dan APK dibuat di GitHub Actions (`.github/workflows/android.yml`, spec [003](specs/003-ci-android-build.md)).
+  - **Permanen:** minta IT menambahkan folder Flutter SDK ke allowlist endpoint security agar bisa build & `flutter run` lokal.
