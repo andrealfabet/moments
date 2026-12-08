@@ -25,7 +25,7 @@ Endpoint security (App Control) di laptop pengembang memblokir executable engine
 | Item | Nilai |
 |---|---|
 | Runner | `ubuntu-latest` |
-| Java | Temurin 17 (cache Gradle) |
+| Java | Temurin 21 (cache Gradle) — lint Android Gradle Plugin butuh JDK 21 (`List.removeLast`) |
 | Flutter | 3.50.2 stable via `subosito/flutter-action@v2` (cache aktif) |
 | Signing | Release memakai debug key (lihat `build.gradle.kts`) — bisa dipasang langsung, **belum** untuk Play Store |
 
@@ -49,3 +49,8 @@ Endpoint security (App Control) di laptop pengembang memblokir executable engine
 ## Lanjutan
 - Keystore rilis via GitHub Secrets + build `.aab` untuk Play Store.
 - Job iOS (runner macOS) saat fase iOS dimulai.
+
+## Riwayat perbaikan
+| Tanggal | Masalah | Perbaikan |
+|---|---|---|
+| 2026-12-08 | Run pertama gagal di `lintVitalAnalyzeRelease` (`image_picker_android`, `camera_android_camerax`): `NoSuchMethodError: java.util.List.removeLast()` — lint berjalan di JDK 17, sedangkan method itu baru ada di Java 21 | CI memakai Temurin **JDK 21** (sama dengan mesin dev) |
