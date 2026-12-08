@@ -88,7 +88,7 @@ class _VoiceNoteViewState extends State<VoiceNoteView> {
           children: [
             Semantics(
               button: true,
-              label: _playing ? 'Jeda rekaman suara' : 'Putar rekaman suara',
+              label: _playing ? 'Pause voice note' : 'Play voice note',
               child: GestureDetector(
                 onTap: _toggle,
                 child: Container(
@@ -236,7 +236,9 @@ class _RecordSheetState extends State<_RecordSheet> {
 
   Future<void> _start() async {
     if (!await _recorder.hasPermission()) {
-      setState(() => _error = 'Izin mikrofon ditolak. Aktifkan di Pengaturan.');
+      setState(
+        () => _error = 'Microphone permission denied. Enable it in Settings.',
+      );
       return;
     }
     final dir = await getTemporaryDirectory();
@@ -322,7 +324,7 @@ class _RecordSheetState extends State<_RecordSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Rekam suara', style: Theme.of(context).textTheme.titleLarge),
+          Text('Record voice', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
           SizedBox(
             height: 48,
@@ -347,12 +349,12 @@ class _RecordSheetState extends State<_RecordSheet> {
               Expanded(
                 child: TextButton(
                   onPressed: _cancel,
-                  child: const Text('Batal'),
+                  child: const Text('Cancel'),
                 ),
               ),
               Semantics(
                 button: true,
-                label: _recording ? 'Berhenti dan simpan' : 'Mulai merekam',
+                label: _recording ? 'Stop and save' : 'Start recording',
                 child: GestureDetector(
                   onTap: _recording ? _stop : _start,
                   child: Container(
@@ -383,8 +385,8 @@ class _RecordSheetState extends State<_RecordSheet> {
           const SizedBox(height: 8),
           Text(
             _recording
-                ? 'Ketuk untuk berhenti & menempel'
-                : 'Ketuk untuk mulai (maks. 10 menit)',
+                ? 'Tap to stop and paste'
+                : 'Tap to start (max. 10 minutes)',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
         ],

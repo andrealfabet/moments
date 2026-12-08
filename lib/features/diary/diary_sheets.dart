@@ -54,7 +54,7 @@ class _TextEditSheetState extends State<_TextEditSheet> {
             minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Tulis sesuatu…'),
+            decoration: const InputDecoration(hintText: 'Write something…'),
           ),
           const SizedBox(height: 12),
           Row(
@@ -62,14 +62,14 @@ class _TextEditSheetState extends State<_TextEditSheet> {
               Expanded(
                 child: TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Batal'),
+                  child: const Text('Cancel'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton(
                   onPressed: () => Navigator.pop(context, _c.text),
-                  child: const Text('Selesai'),
+                  child: const Text('Done'),
                 ),
               ),
             ],
@@ -97,7 +97,7 @@ Future<MediaItem?> showPhotoPickSheet(
           ? const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 40),
               child: Text(
-                'Belum ada foto di momen ini. Tambahkan foto dari halaman momen.',
+                'No photos in this moment yet. Add photos from the moment page.',
                 textAlign: TextAlign.center,
               ),
             )
@@ -112,7 +112,7 @@ Future<MediaItem?> showPhotoPickSheet(
               itemCount: photos.length,
               itemBuilder: (context, i) => Semantics(
                 button: true,
-                label: 'Tempel foto ${i + 1}',
+                label: 'Paste photo ${i + 1}',
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context, photos[i]),
                   child: MediaThumb(
@@ -143,7 +143,7 @@ Future<String?> showColorSheet(BuildContext context, String current) {
             Semantics(
               button: true,
               selected: entry.key == current,
-              label: 'Warna ${entry.key}',
+              label: 'Color ${entry.key}',
               child: GestureDetector(
                 onTap: () => Navigator.pop(context, entry.key),
                 child: Container(
@@ -224,7 +224,7 @@ class _StickerSheet extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Stiker',
+                    'Sticker',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -232,7 +232,7 @@ class _StickerSheet extends StatelessWidget {
                   onPressed: () =>
                       Navigator.pop(context, const StickerChoice.create()),
                   icon: const Icon(Icons.content_cut, size: 18),
-                  label: const Text('Buat dari foto'),
+                  label: const Text('Cut out from photo'),
                   style: TextButton.styleFrom(
                     foregroundColor: scheme.onSurface,
                   ),
@@ -242,7 +242,7 @@ class _StickerSheet extends StatelessWidget {
           ),
         ),
         if (custom.isNotEmpty) ...[
-          _label(context, 'Punyaku'),
+          _label(context, 'Mine'),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             sliver: SliverGrid.count(
@@ -250,7 +250,7 @@ class _StickerSheet extends StatelessWidget {
               children: [
                 for (final s in custom)
                   cell(
-                    'Stiker buatan sendiri',
+                    'My sticker',
                     Image.file(
                       File(s.path),
                       fit: BoxFit.contain,
@@ -262,7 +262,7 @@ class _StickerSheet extends StatelessWidget {
             ),
           ),
         ],
-        _label(context, 'Bawaan'),
+        _label(context, 'Built-in'),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
           sliver: SliverGrid.count(

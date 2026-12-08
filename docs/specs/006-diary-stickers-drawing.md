@@ -1,92 +1,92 @@
-# 006 — Halaman Diary (b): Sticker & Coretan
+# 006 — Diary Page (b): Stickers & Doodles
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (kode, `flutter analyze` bersih); build & test via CI |
-| Requirement | FR-11.2 (sticker, coretan), FR-11.4 (sticker buatan sendiri — cutout manual) |
+| Date | 2026-12-08 |
+| Status | Done (code, `flutter analyze` clean); build & tests via CI |
+| Requirement | FR-11.2 (stickers, doodles), FR-11.4 (self-made stickers — manual cutout) |
 
-## Tujuan
-Membuat halaman diary lebih ekspresif: menempel sticker (bawaan atau buatan sendiri dari foto) dan mencorat-coret dengan jari.
+## Goal
+Make the diary page more expressive: add stickers (built-in or self-made from photos) and doodle with a finger.
 
-## Ruang lingkup
-**Termasuk**
-- 14 sticker bawaan, digambar dengan kode.
-- Sticker buatan sendiri: potong objek dari foto dengan lasso (manual), opsi garis tepi putih, tersimpan di koleksi "Punyaku".
-- Mode coretan: 6 warna, 3 ketebalan, hapus garis terakhir; hasilnya menjadi satu elemen yang bisa digeser/diputar/diubah ukurannya.
+## Scope
+**Included**
+- 14 built-in stickers, drawn in code.
+- Self-made stickers: cut an object out of a photo with a lasso (manual), white outline option, saved in the "Mine" collection.
+- Doodle mode: 6 colors, 3 thicknesses, remove the last stroke; the result becomes one element that can be moved/rotated/resized.
 
-**Tidak termasuk**
-- Cutout **otomatis** (deteksi objek) — menunggu keputusan Open Question 25 (ML Kit butuh unduh model via Play Services vs model dibundel yang menambah ukuran app).
-- Pack sticker dari Flaticon — mekanisme sudah siap (lihat Lanjutan), aset & atribusi belum dipilih.
-- Penghapus (eraser) per titik; hapus koleksi sticker buatan sendiri dari UI.
+**Not included**
+- **Automatic** cutout (object detection) — waiting on the Open Question 25 decision (ML Kit needs a model download via Play Services vs a bundled model that increases app size).
+- Flaticon sticker packs — the mechanism is ready (see Follow-up), assets & attribution not yet chosen.
+- Per-point eraser; deleting self-made stickers from the collection via the UI.
 
-## Fungsionalitas
+## Functionality
 
-### Sticker
-- Toolbar halaman → **Stiker** → sheet:
-  - **Punyaku**: sticker buatan sendiri (terbaru dulu).
-  - **Bawaan**: hati, bintang, matahari, awan, kilau, bunga, senyum, centang, panah, lingkari, balon kata, selotip merah, selotip biru, selotip titik.
-  - **Buat dari foto** → pilih foto momen → layar potong.
-- Sticker ditempel di tengah layar yang terlihat (lebar 30 %, selotip 50 %), lalu bisa dimanipulasi seperti elemen lain (geser, ukuran, putar, lapisan, duplikat, hapus).
+### Stickers
+- Page toolbar → **Sticker** → sheet:
+  - **Mine**: self-made stickers (newest first).
+  - **Built-in**: heart, star, sun, cloud, sparkle, flower, smile, check, arrow, circle, speech bubble, red tape, blue tape, dotted tape.
+  - **Cut out from photo** → choose a moment photo → cutout screen.
+- The sticker is pasted in the center of the visible screen (30 % width, tape 50 %), and can then be manipulated like other elements (move, size, rotate, layer, duplicate, delete).
 
-### Buat sticker dari foto (`sticker_cutout_screen.dart`)
-1. Foto ditampilkan penuh (di-decode maksimal 1024 px agar ringan).
-2. Lingkari objek dengan satu tarikan jari → area di luar seleksi digelapkan.
-3. **Garis putih** (default aktif) menambahkan tepi putih seperti sticker sungguhan.
-4. **Simpan** → PNG transparan dibuat dengan `dart:ui` (offline), disimpan di `stickers/`, langsung ditempel ke halaman. **Ulangi** untuk menggambar ulang.
+### Make a sticker from a photo (`sticker_cutout_screen.dart`)
+1. The photo is shown in full (decoded at a maximum of 1024 px to stay light).
+2. Circle the object with a single finger stroke → the area outside the selection is darkened.
+3. **White outline** (on by default) adds a white edge like a real sticker.
+4. **Save** → a transparent PNG is created with `dart:ui` (offline), saved in `stickers/`, and pasted onto the page right away. **Redo** to draw again.
 
-### Coretan
-- Toolbar → **Coret** → mode gambar (scroll & seleksi dijeda).
-- Baris warna (6) + **Tipis/Sedang/Tebal** + **Hapus garis** (garis terakhir) + **Batal** + **Selesai**.
-- Garis dihaluskan dengan kurva kuadratik; titik yang terlalu rapat (< 1,5 px) dilewati agar data kecil.
-- **Selesai** → semua garis sesi itu menjadi **satu elemen coretan** seukuran area gambarnya; bisa dipindah/diputar/diubah ukuran dan ketebalan garis ikut berskala.
+### Doodles
+- Toolbar → **Draw** → drawing mode (scrolling & selection paused).
+- Color row (6) + **Thin/Medium/Thick** + **Undo stroke** (last stroke) + **Cancel** + **Done**.
+- Strokes are smoothed with quadratic curves; points that are too close together (< 1.5 px) are skipped to keep the data small.
+- **Done** → all strokes from that session become **one doodle element** sized to its drawing area; it can be moved/rotated/resized and the stroke thickness scales along with it.
 
-## Desain teknis
+## Technical design
 
 ### Data
-| Tempat | Perubahan |
+| Place | Change |
 |---|---|
-| SQLite **v2** | Tabel baru `stickers (id, path, created_at)`; migrasi `onUpgrade` dari v1 |
-| File | Folder baru `<app documents>/stickers/` berisi PNG |
-| `PageElement` | Tipe baru `sticker` (`sticker`: `b:<id>` bawaan / `c:<id>` buatan sendiri, `aspect`) dan `drawing` (`aspect`, `strokes`) |
-| `DrawStroke` | `c` (warna), `w` (tebal relatif lebar elemen), `p` (array datar x,y relatif lebar elemen, dibulatkan 4 desimal) |
+| SQLite **v2** | New table `stickers (id, path, created_at)`; `onUpgrade` migration from v1 |
+| Files | New folder `<app documents>/stickers/` containing PNGs |
+| `PageElement` | New types `sticker` (`sticker`: `b:<id>` built-in / `c:<id>` self-made, `aspect`) and `drawing` (`aspect`, `strokes`) |
+| `DrawStroke` | `c` (color), `w` (thickness relative to element width), `p` (flat x,y array relative to element width, rounded to 4 decimals) |
 
-Contoh:
+Example:
 ```json
 {"type":"sticker","sticker":"b:heart","aspect":1,"x":0.3,"y":0.5,"w":0.3,"rot":0.1}
 {"type":"drawing","aspect":0.42,"x":0.5,"y":1.1,"w":0.6,"rot":0,
  "strokes":[{"c":"red","w":0.03,"p":[0.05,0.1,0.2,0.15,0.4,0.3]}]}
 ```
-- Tipe elemen yang tidak dikenal dibaca sebagai teks (tidak crash) — aman untuk versi aplikasi lama.
+- Unknown element types are read as text (no crash) — safe for older app versions.
 
-### File
-| File | Isi |
+### Files
+| File | Contents |
 |---|---|
-| `lib/features/diary/stickers.dart` | Paket sticker bawaan (`BuiltinSticker`, `BuiltinStickerPainter`) |
-| `lib/features/diary/sticker_cutout_screen.dart` | Layar potong lasso + render PNG |
+| `lib/features/diary/stickers.dart` | Built-in sticker pack (`BuiltinSticker`, `BuiltinStickerPainter`) |
+| `lib/features/diary/sticker_cutout_screen.dart` | Lasso cutout screen + PNG rendering |
 | `lib/features/diary/diary_sheets.dart` | `showStickerSheet`, `StickerChoice` |
-| `lib/features/diary/page_elements.dart` | Render sticker & coretan, `DrawingPainter` |
-| `lib/features/diary/page_model.dart` | Tipe & field baru, `DrawStroke` |
-| `lib/features/diary/diary_page_screen.dart` | Tombol Stiker/Coret, mode gambar, `_DrawToolbar` |
-| `lib/data/database.dart`, `repository.dart`, `models.dart` | Skema v2, `customStickers`, `addSticker`, `deleteSticker`, `CustomSticker` |
+| `lib/features/diary/page_elements.dart` | Sticker & doodle rendering, `DrawingPainter` |
+| `lib/features/diary/page_model.dart` | New types & fields, `DrawStroke` |
+| `lib/features/diary/diary_page_screen.dart` | Sticker/Draw buttons, drawing mode, `_DrawToolbar` |
+| `lib/data/database.dart`, `repository.dart`, `models.dart` | Schema v2, `customStickers`, `addSticker`, `deleteSticker`, `CustomSticker` |
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Sticker bawaan digambar dengan kode | 0 KB aset, tajam di semua ukuran, warna sesuai palet brand (NFR-11) |
-| Cutout manual dulu | 100 % offline tanpa dependensi/model tambahan; otomatis menunggu keputusan ukuran vs internet |
-| Coretan = satu elemen per sesi | Bisa dipindah/diputar seperti tempelan; undo per sesi sederhana |
-| Koordinat coretan relatif lebar elemen | Ketebalan & bentuk ikut berskala saat elemen diubah ukurannya |
+| Built-in stickers drawn in code | 0 KB of assets, sharp at every size, colors match the brand palette (NFR-11) |
+| Manual cutout first | 100 % offline with no extra dependencies/models; automatic waits on the size vs internet decision |
+| Doodle = one element per session | Can be moved/rotated like a pasted item; simple per-session undo |
+| Doodle coordinates relative to element width | Thickness & shape scale when the element is resized |
 
-## Cara verifikasi
-- CI: `test/page_model_test.dart` (round-trip sticker & coretan, ukuran, tipe tak dikenal).
+## How to verify
+- CI: `test/page_model_test.dart` (sticker & doodle round-trip, size, unknown type).
 - Manual:
-  1. Halaman diary → Stiker → Hati → muncul, putar & perbesar.
-  2. Stiker → Selotip biru → tempel di sudut foto.
-  3. Stiker → Buat dari foto → pilih foto → lingkari wajah → Simpan → sticker muncul; buka sheet lagi → ada di "Punyaku".
-  4. Coret → pilih merah, Tebal → gambar lingkaran → Hapus garis → gambar lagi → Selesai → seret coretan, perbesar.
-  5. Tutup & buka halaman → semua tersimpan.
+  1. Diary page → Sticker → Heart → appears, rotate & enlarge.
+  2. Sticker → Blue tape → stick it on a photo's corner.
+  3. Sticker → Cut out from photo → choose a photo → circle a face → Save → the sticker appears; open the sheet again → it is in "Mine".
+  4. Draw → choose red, Thick → draw a circle → Undo stroke → draw again → Done → drag the doodle, enlarge it.
+  5. Close & reopen the page → everything is saved.
 
-## Lanjutan
-- Pack sticker Flaticon: tambah PNG/SVG ke `assets/stickers/<pack>/`, daftarkan sebagai referensi `a:<pack>/<file>` dan halaman kredit (atribusi wajib).
-- Cutout otomatis (setelah Open Question 25 diputuskan).
+## Follow-up
+- Flaticon sticker pack: add PNG/SVG to `assets/stickers/<pack>/`, register them as `a:<pack>/<file>` references, and add a credits page (attribution required).
+- Automatic cutout (after Open Question 25 is decided).

@@ -137,7 +137,7 @@ class _TagEditorState extends State<TagEditor> {
                   InputChip(
                     label: Text(t),
                     onDeleted: () => _c.remove(t),
-                    deleteButtonTooltipMessage: 'Hapus tag $t',
+                    deleteButtonTooltipMessage: 'Remove tag $t',
                   ),
               ],
             ),
@@ -159,8 +159,8 @@ class _TagEditorState extends State<TagEditor> {
             }),
           ],
           decoration: const InputDecoration(
-            labelText: 'Tambah tag',
-            hintText: 'mis. liburan-bali',
+            labelText: 'Add tag',
+            hintText: 'e.g. bali-trip',
           ),
           onSubmitted: (v) =>
               v.isEmpty ? widget.onSubmitEmpty?.call() : _add(v),
@@ -170,7 +170,7 @@ class _TagEditorState extends State<TagEditor> {
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             leading: const Icon(Icons.add),
-            title: Text('Buat tag "$pending"'),
+            title: Text('Create tag "$pending"'),
             onTap: () => _add(pending),
           ),
         for (final s in _suggestions)

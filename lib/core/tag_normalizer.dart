@@ -1,4 +1,4 @@
-/// Tag rules (REQUIREMENTS 5.1, Langkah 3):
+/// Tag rules (REQUIREMENTS 5.1, Step 3):
 /// lowercase, only `a-z`, `0-9`, `-`; spaces become `-`;
 /// repeated dashes collapse; leading/trailing dashes removed.
 String normalizeTag(String input) {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/dates.dart';
+import '../../core/text.dart';
 import '../../data/repository.dart';
 import '../moment/moment_detail_screen.dart';
 import 'capture_screen.dart';
@@ -9,10 +10,10 @@ import 'capture_screen.dart';
 const captureRouteName = 'capture';
 
 /// Where a capture session will be saved.
-/// - `null` target (Alur A): tags + moment are asked after capturing.
+/// - `null` target (Flow A): tags + moment are asked after capturing.
 /// - [CaptureTarget.existing] (5.4): saved into a known moment; tags asked
 ///   after capturing, pre-filled with the moment's last tags.
-/// - [CaptureTarget.newMoment] (Alur B): name, date and tags already known;
+/// - [CaptureTarget.newMoment] (Flow B): name, date and tags already known;
 ///   saved directly when the user taps "Selesai".
 class CaptureTarget {
   const CaptureTarget.existing({
@@ -85,22 +86,22 @@ Future<bool> _resolveExistingDraft(BuildContext context) async {
   final choice = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Ada draft yang belum disimpan'),
+      title: const Text('You have an unsaved draft'),
       content: Text(
-        '${drafts.length} item dari sesi sebelumnya. Ikutkan ke momen ini, atau buang?',
+        '${itemCount(drafts.length)} from an earlier session. Include them in this moment, or discard them?',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, 'cancel'),
-          child: const Text('Batal'),
+          child: const Text('Cancel'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, 'discard'),
-          child: const Text('Buang'),
+          child: const Text('Discard'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, 'include'),
-          child: const Text('Ikutkan'),
+          child: const Text('Include'),
         ),
       ],
     ),

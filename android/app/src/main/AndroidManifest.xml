@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Simpan ekspor halaman ke galeri di Android 8-10 (plugin gal). Android 11+ tidak butuh izin. -->
+    <!-- Save exported pages to the gallery on Android 8-10 (gal plugin). Android 11+ needs no permission. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />

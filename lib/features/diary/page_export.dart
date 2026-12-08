@@ -58,12 +58,12 @@ class _ExportSheetState extends State<_ExportSheet> {
         await Gal.requestPermission(toAlbum: true);
       }
       await Gal.putImage(widget.file.path, album: 'moments');
-      setState(() => _status = 'Tersimpan di galeri (album "moments").');
+      setState(() => _status = 'Saved to your gallery (album "moments").');
     } on GalException catch (e) {
       setState(
         () => _status = e.type == GalExceptionType.permissionDenied
-            ? 'Izin galeri ditolak.'
-            : 'Gagal menyimpan ke galeri.',
+            ? 'Gallery permission denied.'
+            : 'Could not save to the gallery.',
       );
     }
   }
@@ -85,10 +85,7 @@ class _ExportSheetState extends State<_ExportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Ekspor halaman',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Export page', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 220),
@@ -122,7 +119,7 @@ class _ExportSheetState extends State<_ExportSheet> {
                       ),
                     ),
                     icon: const Icon(Icons.download_outlined),
-                    label: const Text('Simpan'),
+                    label: const Text('Save'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -130,7 +127,7 @@ class _ExportSheetState extends State<_ExportSheet> {
                   child: FilledButton.icon(
                     onPressed: _share,
                     icon: const Icon(Icons.ios_share),
-                    label: const Text('Bagikan'),
+                    label: const Text('Share'),
                   ),
                 ),
               ],

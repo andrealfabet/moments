@@ -219,7 +219,7 @@ class _PhotoSlot extends StatelessWidget {
             if (size.width > 120) ...[
               const SizedBox(height: 4),
               const Text(
-                'Ketuk untuk pilih foto',
+                'Tap to choose a photo',
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(fontSize: 12, color: Color(0xFF8A867E)),
               ),

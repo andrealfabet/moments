@@ -1,34 +1,34 @@
 # Tech Specs
 
-Satu dokumen per task pengerjaan. Penomoran berurutan.
+One document per work task. Numbered sequentially.
 
 | No | Task | Status |
 |---|---|---|
-| [000](000-project-scaffold.md) | Scaffold proyek Flutter | Selesai |
-| [001](001-android-app-icon.md) | Ikon aplikasi & splash Android | Selesai (build belum diverifikasi) |
-| [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Selesai (build & test belum diverifikasi) |
-| [003](003-ci-android-build.md) | CI build Android di GitHub Actions | Selesai (aktif setelah push) |
-| [004](004-moment-first-and-edit.md) | Alur B, tambah media ke momen, edit momen | Selesai (build & test via CI) |
-| [005](005-diary-page-canvas.md) | Halaman diary (a): kanvas bebas, foto & teks | Selesai (build & test via CI) |
-| [006](006-diary-stickers-drawing.md) | Halaman diary (b): sticker & coretan | Selesai (build & test via CI) |
-| [007](007-diary-voice-note.md) | Halaman diary (c): voice note | Selesai (build & test via CI) |
-| [008](008-diary-templates-export.md) | Halaman diary (d): template carousel & ekspor | Selesai (build & test via CI) |
+| [000](000-project-scaffold.md) | Flutter project scaffold | Done |
+| [001](001-android-app-icon.md) | Android app icon & splash | Done (build not yet verified) |
+| [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Done (build & tests not yet verified) |
+| [003](003-ci-android-build.md) | Android CI build on GitHub Actions | Done (active after push) |
+| [004](004-moment-first-and-edit.md) | Flow B, add media to a moment, edit moment | Done (build & tests via CI) |
+| [005](005-diary-page-canvas.md) | Diary page (a): free canvas, photos & text | Done (build & tests via CI) |
+| [006](006-diary-stickers-drawing.md) | Diary page (b): stickers & doodles | Done (build & tests via CI) |
+| [007](007-diary-voice-note.md) | Diary page (c): voice note | Done (build & tests via CI) |
+| [008](008-diary-templates-export.md) | Diary page (d): template carousel & export | Done (build & tests via CI) |
 
 ## Template
 ```markdown
-# NNN — Judul Task
+# NNN — Task Title
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | yyyy-mm-dd |
-| Status | Selesai / Dalam pengerjaan |
+| Date | yyyy-mm-dd |
+| Status | Done / In progress |
 | Requirement | FR-xx, NFR-xx |
 
-## Tujuan
-## Ruang lingkup (termasuk / tidak termasuk)
-## Fungsionalitas (perilaku detail)
-## Desain teknis (file, data, alur)
-## Keputusan & alasan
-## Cara verifikasi
-## Catatan / pekerjaan lanjutan
+## Goal
+## Scope (included / not included)
+## Functionality (detailed behavior)
+## Technical design (files, data, flow)
+## Decisions & rationale
+## How to verify
+## Notes / follow-up work
 ```

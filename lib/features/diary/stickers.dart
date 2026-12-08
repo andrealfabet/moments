@@ -75,13 +75,13 @@ void _tape(Canvas canvas, Color color, {bool dots = false}) {
 }
 
 final builtinStickers = <BuiltinSticker>[
-  BuiltinSticker('heart', 'Hati', (c) => c.drawPath(_heart(), _fill(_red))),
+  BuiltinSticker('heart', 'Heart', (c) => c.drawPath(_heart(), _fill(_red))),
   BuiltinSticker(
     'star',
-    'Bintang',
+    'Star',
     (c) => c.drawPath(_star(const Offset(50, 52), 44, 19, 5), _fill(_yellow)),
   ),
-  BuiltinSticker('sun', 'Matahari', (c) {
+  BuiltinSticker('sun', 'Sun', (c) {
     final ray = _stroke(_yellow, 7);
     for (var i = 0; i < 8; i++) {
       final a = i * math.pi / 4;
@@ -94,7 +94,7 @@ final builtinStickers = <BuiltinSticker>[
     }
     c.drawCircle(const Offset(50, 50), 22, _fill(_yellow));
   }),
-  BuiltinSticker('cloud', 'Awan', (c) {
+  BuiltinSticker('cloud', 'Cloud', (c) {
     final path = Path()
       ..addOval(Rect.fromCircle(center: const Offset(34, 58), radius: 18))
       ..addOval(Rect.fromCircle(center: const Offset(54, 44), radius: 24))
@@ -105,10 +105,10 @@ final builtinStickers = <BuiltinSticker>[
   }, aspect: 0.86),
   BuiltinSticker(
     'sparkle',
-    'Kilau',
+    'Sparkle',
     (c) => c.drawPath(_star(const Offset(50, 50), 46, 10, 4), _fill(_ink)),
   ),
-  BuiltinSticker('flower', 'Bunga', (c) {
+  BuiltinSticker('flower', 'Flower', (c) {
     for (var i = 0; i < 5; i++) {
       final a = -math.pi / 2 + i * 2 * math.pi / 5;
       c.drawCircle(
@@ -119,7 +119,7 @@ final builtinStickers = <BuiltinSticker>[
     }
     c.drawCircle(const Offset(50, 50), 13, _fill(_yellow));
   }),
-  BuiltinSticker('smile', 'Senyum', (c) {
+  BuiltinSticker('smile', 'Smile', (c) {
     c.drawCircle(const Offset(50, 50), 44, _fill(_yellow));
     c.drawCircle(const Offset(36, 42), 5, _fill(_ink));
     c.drawCircle(const Offset(64, 42), 5, _fill(_ink));
@@ -131,7 +131,7 @@ final builtinStickers = <BuiltinSticker>[
       _stroke(_ink, 5),
     );
   }),
-  BuiltinSticker('check', 'Centang', (c) {
+  BuiltinSticker('check', 'Check', (c) {
     c.drawCircle(const Offset(50, 50), 44, _fill(_green));
     c.drawPath(
       Path()
@@ -141,7 +141,7 @@ final builtinStickers = <BuiltinSticker>[
       _stroke(_white, 9),
     );
   }),
-  BuiltinSticker('arrow', 'Panah', (c) {
+  BuiltinSticker('arrow', 'Arrow', (c) {
     final p = _stroke(_ink, 5);
     c.drawPath(
       Path()
@@ -157,7 +157,7 @@ final builtinStickers = <BuiltinSticker>[
       p,
     );
   }, aspect: 0.8),
-  BuiltinSticker('circle', 'Lingkari', (c) {
+  BuiltinSticker('circle', 'Circle', (c) {
     c.drawPath(
       Path()
         ..moveTo(80, 18)
@@ -167,7 +167,7 @@ final builtinStickers = <BuiltinSticker>[
       _stroke(_red, 4),
     );
   }, aspect: 0.62),
-  BuiltinSticker('bubble', 'Balon kata', (c) {
+  BuiltinSticker('bubble', 'Speech bubble', (c) {
     final path = Path()
       ..addRRect(RRect.fromLTRBR(6, 6, 94, 64, const Radius.circular(18)))
       ..moveTo(24, 62)
@@ -176,21 +176,16 @@ final builtinStickers = <BuiltinSticker>[
     c.drawPath(path, _fill(_white));
     c.drawPath(path, _stroke(_ink, 3));
   }, aspect: 0.9),
-  BuiltinSticker(
-    'tape-red',
-    'Selotip merah',
-    (c) => _tape(c, _red),
-    aspect: 0.28,
-  ),
+  BuiltinSticker('tape-red', 'Red tape', (c) => _tape(c, _red), aspect: 0.28),
   BuiltinSticker(
     'tape-blue',
-    'Selotip biru',
+    'Blue tape',
     (c) => _tape(c, _blue),
     aspect: 0.28,
   ),
   BuiltinSticker(
     'tape-dots',
-    'Selotip titik',
+    'Dotted tape',
     (c) => _tape(c, _yellow, dots: true),
     aspect: 0.28,
   ),

@@ -1,509 +1,511 @@
 # Requirement Document — moments
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Status | Draft v0.9 — masih dalam diskusi |
-| Tanggal dibuat | 2026-12-08 |
-| Terakhir diupdate | 2026-12-08 |
-| Pemilik | (isi nama pemilik produk) |
+| Status | Draft v1.0 — under discussion |
+| Created | 2026-12-08 |
+| Last updated | 2026-12-08 |
+| Owner | (fill in the product owner's name) |
 
-> Dokumen ini akan terus diperbarui. Bagian **Open Questions** dan **Decision Log** dipakai untuk mencatat hal yang belum/sudah diputuskan.
+> This document will keep being updated. The **Open Questions** and **Decision Log** sections are used to record what has / has not been decided.
 
 ---
 
-## 1. Ringkasan Produk
+## 1. Product Summary
 
-**moments** adalah aplikasi **diary** untuk menangkap setiap momen yang kita lalui. Saat pengguna menemukan kejadian yang ingin diabadikan, pengguna bisa mengambil foto/video langsung dari kamera atau mengunggah file, lalu menuliskan apa yang terjadi saat itu di **notes** yang ekspresif.
+**moments** is a **diary** app for capturing every moment we live through. When users come across something they want to preserve, they can take a photo/video straight from the camera or upload a file, then write what happened at that time in expressive **notes**.
 
-Konsepnya seperti **diary + album foto**: setiap momen menyimpan cerita/konteks kejadian, bukan hanya gambarnya. Notes adalah halaman diary berbentuk kanvas: pengguna bisa menempel foto di mana saja, menulis, menempel sticker, mencorat-coret, dan menyisipkan voice note — seperti menghias buku diary sungguhan (lihat FR-11).
+The concept is like a **diary + photo album**: every moment keeps the story/context of what happened, not just the picture. Notes are a canvas-style diary page: users can paste photos anywhere, write, add stickers, doodle, and insert voice notes — like decorating a real diary book (see FR-11).
 
-**Pembeda utama dari galeri bawaan smartphone:** galeri bawaan menampilkan foto sebagai satu lini masa (timeline) datar berdasarkan tanggal. Aplikasi ini mengelompokkan media dengan **dua cara**:
+**Main differentiator from the smartphone's built-in gallery:** the built-in gallery shows photos as one flat timeline by date. This app groups media in **two ways**:
 
-1. **Group by Moment** — grup yang didefinisikan pengguna sejak awal pengambilan gambar (mis. "Ulang Tahun Ibu — 12 Des 2026").
-2. **Group by Tag** — grup dinamis yang terbentuk otomatis dari tag yang diberikan ke media (mis. semua media bertag `kuliner`, lintas momen).
+1. **Group by Moment** — a group defined by the user from the moment the picture is taken (e.g. "Mom's Birthday — 12 Dec 2026").
+2. **Group by Tag** — a dynamic group formed automatically from the tags given to media (e.g. all media tagged `food`, across moments).
 
-## 2. Prinsip Utama
+## 2. Core Principles
 
-1. **Offline-first** — semua fitur inti berjalan tanpa koneksi internet.
-2. **Data tersimpan lokal** di perangkat pengguna.
-3. **Internet hanya untuk backup** — satu-satunya alasan aplikasi terhubung ke internet adalah fitur backup/restore (Google dan/atau Telegram). Tidak ada analytics, iklan, atau tracking pihak ketiga.
-4. **Privasi pengguna** — data milik pengguna, tidak dikirim ke server pihak aplikasi.
-5. **Capture cepat** — dari buka aplikasi sampai momen tersimpan harus sesingkat mungkin.
-6. **Desain minimalis, konten ekspresif** — UI aplikasi tenang dan minimalis; ekspresi ada di konten pengguna (foto, video, notes dengan sticker). Detail di bagian 8.
+1. **Offline-first** — all core features work without an internet connection.
+2. **Data stored locally** on the user's device.
+3. **Internet only for backup** — the only reason the app connects to the internet is the backup/restore feature (Google and/or Telegram). No analytics, ads, or third-party tracking.
+4. **User privacy** — the data belongs to the user and is not sent to the app's own servers.
+5. **Fast capture** — from opening the app to the moment being saved must be as short as possible.
+6. **Minimalist design, expressive content** — the app UI is calm and minimalist; expression lives in the user's content (photos, videos, notes with stickers). Details in section 8.
 
-## 3. Ruang Lingkup
+## 3. Scope
 
-### 3.1 In Scope (MVP — usulan)
-- Capture momen: foto, video, dan file (kamera + upload).
-- Tag pada media, dengan autocomplete dari tag yang sudah ada.
-- Momen dengan nama + tanggal, dengan suggestion momen yang sudah ada.
-- Tampilan Group by Moment dan Group by Tag.
-- Notes momen: halaman diary berbentuk kanvas (template / bebas) berisi foto, teks, sticker, coretan, voice note.
-- Penyimpanan lokal (database + file media).
+### 3.1 In Scope (MVP — proposal)
+- Moment capture: photos, videos, and files (camera + upload).
+- Tags on media, with autocomplete from existing tags.
+- Moments with name + date, with suggestions of existing moments.
+- Group by Moment and Group by Tag views.
+- Moment notes: a canvas-style diary page (template / free) containing photos, text, stickers, doodles, voice notes.
+- Local storage (database + media files).
 - Backup & restore via Google Sign-In.
 
-### 3.2 Kandidat Fase Berikutnya
-- Backup ke Telegram (perlu diskusi — lihat bagian 7.2).
-- Fitur tambahan yang belum disebutkan (akan ditambahkan).
+### 3.2 Next Phase Candidates
+- Backup to Telegram (needs discussion — see section 7.2).
+- Additional features not yet mentioned (to be added).
 
 ### 3.3 Out of Scope
-- Fitur sosial (berbagi ke publik, feed, like, komentar).
-- Server backend milik aplikasi.
+- Social features (public sharing, feed, likes, comments).
+- An app-owned backend server.
 
 ---
 
-## 4. Konsep & Struktur Data
+## 4. Concepts & Data Structure
 
 ```
-Moment (nama + tanggal)          Tag (lowercase, unik)
+Moment (name + date)             Tag (lowercase, unique)
  ├── Notes (rich text + sticker)      │
  ├── Metadata                         │  many-to-many
  └── Media ───────────────────────────┘
-      foto / video / file
+      photo / video / file
 ```
 
-| Entitas | Atribut utama | Aturan |
+| Entity | Main attributes | Rules |
 |---|---|---|
-| **Moment** | id, nama, tanggal momen, notes (dokumen rich text, disimpan sebagai JSON), cover media, created_at, updated_at | Identitas unik = **nama + tanggal**. Nama sama dengan tanggal berbeda = momen berbeda. Tanggal momen default = `created_at`, bisa diubah pengguna. Momen bersifat **bebas**: tidak dibatasi rentang waktu, media bisa ditambahkan kapan saja. |
-| **Media** | id, moment_id, tipe (foto/video/file), path lokal, waktu ambil, caption (opsional) | Satu media milik **satu** momen. **Wajib** punya momen. |
-| **Tag** | id, nama | Selalu **lowercase**, di-trim, spasi diganti `-` (dash). Nama tag unik. Setiap media **wajib** punya minimal 1 tag. |
-| **MediaTag** | media_id, tag_id | Satu media bisa punya banyak tag; satu tag bisa dipakai banyak media. |
-| **NotePage** | Disimpan sebagai JSON di kolom `moments.notes` (bukan tabel terpisah): mode, template_id, elements | **Satu per momen.** Setiap elemen: tipe, x, y, lebar, tinggi, rotasi, urutan lapisan (z), data (teks / media_id / sticker_id / stroke / audio). |
-| **Sticker** | id, sumber (bawaan / buatan sendiri), pack, nama, path aset | Sticker bawaan disertakan di aplikasi; sticker buatan sendiri hasil cutout disimpan lokal dan bisa dipakai ulang. |
-| **VoiceNote** | id, moment_id, path audio, durasi, waveform | Disimpan lokal, ikut backup. |
+| **Moment** | id, name, moment date, notes (rich text document, stored as JSON), cover media, created_at, updated_at | Unique identity = **name + date**. Same name with a different date = a different moment. Moment date defaults to `created_at` and can be changed by the user. Moments are **open-ended**: not limited to a time range, media can be added at any time. |
+| **Media** | id, moment_id, type (photo/video/file), local path, capture time, caption (optional) | A media item belongs to **one** moment. It **must** have a moment. |
+| **Tag** | id, name | Always **lowercase**, trimmed, spaces replaced with `-` (dash). Tag names are unique. Every media item **must** have at least 1 tag. |
+| **MediaTag** | media_id, tag_id | One media item can have many tags; one tag can be used by many media items. |
+| **NotePage** | Stored as JSON in the `moments.notes` column (not a separate table): mode, template_id, elements | **One per moment.** Each element: type, x, y, width, height, rotation, layer order (z), data (text / media_id / sticker_id / stroke / audio). |
+| **Sticker** | id, source (built-in / self-made), pack, name, asset path | Built-in stickers ship with the app; self-made stickers from cutouts are stored locally and can be reused. |
+| **VoiceNote** | id, moment_id, audio path, duration, waveform | Stored locally, included in backup. |
 
-**Dua cara pengelompokan:**
-- **Group by Moment** — statis, ditentukan pengguna saat capture. Cocok untuk "kejadian".
-- **Group by Tag** — dinamis, lintas momen. Cocok untuk "tema" (mis. `keluarga`, `kuliner`, `kucing`).
+**Two ways of grouping:**
+- **Group by Moment** — static, set by the user at capture time. Suited to "events".
+- **Group by Tag** — dynamic, across moments. Suited to "themes" (e.g. `family`, `food`, `cat`).
 
 ---
 
-## 5. Alur Utama
+## 5. Main Flows
 
-Ada dua pintu masuk:
-- **Alur A — Capture-first:** ambil foto/video/file dulu, lalu tentukan tag + momen.
-- **Alur B — Moment-first:** buat momen dulu, lalu pilih/ambil foto untuk dimasukkan.
+There are two entry points:
+- **Flow A — Capture-first:** take the photo/video/file first, then set tags + moment.
+- **Flow B — Moment-first:** create the moment first, then choose/take photos to put in it.
 
-Di kedua alur, **tag dan momen wajib diisi** sebelum media tersimpan.
+In both flows, **tags and a moment are required** before media is saved.
 
-### 5.1 Alur A — Capture-first
-
-```
-[1] Buka app
-      │
-[2] Ambil momen ── foto / video (kamera) / pilih file
-      │            capture berulang: ambil terus sampai selesai
-      │            semua item masuk ke satu sesi (batch)
-      │
-      ▼  tekan "Selesai"
-[3] Masukkan tag (WAJIB) ── ketik manual, auto-lowercase, spasi → dash
-      │                       muncul suggestion tag yang sudah ada
-      │                       bisa lebih dari satu tag
-      │
-[4] Pilih / buat momen (WAJIB) ── ketik nama baru, atau
-      │                            pilih suggestion momen yang sudah ada
-      │                            (selalu tampil "Nama — Tanggal")
-      │
-[5] Simpan ── tag + momen diterapkan ke SEMUA item dalam batch sekaligus
-```
-
-Tujuan: pengguna cukup memasukkan tag dan momen **satu kali** untuk seluruh foto/video yang diambil berulang dalam satu sesi.
-
-#### Detail tiap langkah (Alur A)
-
-**Langkah 1 — Buka app**
-- *(Usulan)* App langsung membuka layar kamera / tombol capture yang besar, supaya momen tidak terlewat.
-
-**Langkah 2 — Ambil momen**
-- Sumber: kamera foto, kamera video, atau pilih file dari perangkat.
-- **Capture berulang:** pengguna bisa memotret/merekam terus-menerus tanpa diinterupsi input apa pun. Semua hasil masuk ke batch sesi ini.
-- Tampilkan penghitung kecil (mis. "12 item") dan tombol **Selesai** untuk lanjut ke langkah tag.
-- *(Usulan)* Sebelum lanjut, pengguna bisa meninjau batch dan membuang item yang tidak diinginkan.
-- File disalin ke penyimpanan internal aplikasi.
-
-**Langkah 3 — Tag (wajib)**
-- Input teks manual.
-- Saat mengetik, aplikasi mencari tag yang sudah ada (prefix / contains match) dan menampilkan suggestion.
-- Normalisasi otomatis:
-  - lowercase: `Kuliner` → `kuliner`
-  - trim spasi di awal/akhir
-  - spasi di tengah diganti dash: `Liburan Bali` → `liburan-bali`
-  - *(Usulan)* spasi/dash berturut-turut digabung jadi satu dash: `liburan  bali` → `liburan-bali`
-  - karakter yang diizinkan **hanya** `a-z`, `0-9`, dan `-`; karakter lain ditolak saat diketik (tidak masuk ke input)
-  - *(Usulan)* dash di awal/akhir dibuang: `-kuliner-` → `kuliner`
-- Minimal **1 tag**; tombol lanjut nonaktif sebelum ada tag.
-- Tag baru dibuat otomatis jika belum ada.
-- Bisa memasukkan lebih dari satu tag (tampil sebagai chip).
-- Tag yang dimasukkan di sini diterapkan ke **semua media dalam sesi capture**; bisa diubah per media nanti.
-- *(Usulan)* Tampilkan tag yang baru saja/paling sering dipakai sebagai pilihan cepat.
-
-**Langkah 4 — Momen (wajib)**
-- Nama momen bebas diketik pengguna.
-- Saat mengetik, muncul suggestion momen yang sudah ada, **selalu disertai tanggal**, contoh:
-  - `Liburan Bali — 12 Des 2026`
-  - `Liburan Bali — 3 Mar 2025`
-- Tanggal yang ditampilkan di suggestion = **tanggal momen**: default tanggal dibuat (`created_at`), atau tanggal yang didefinisikan pengguna jika sudah diubah.
-- Memilih suggestion = semua item di batch ditambahkan ke momen tersebut.
-- Mengetik nama baru = momen baru dibuat, tanggal momen default **hari ini** (bisa diubah saat itu juga atau nanti).
-- Jika nama + tanggal sama persis dengan momen yang sudah ada, aplikasi memakai momen yang sudah ada (tidak membuat duplikat).
-- *(Usulan)* Sebelum mengetik, tampilkan beberapa momen terbaru sebagai pilihan cepat.
-
-**Langkah 5 — Simpan**
-- Tag dan momen diterapkan ke **semua item dalam batch** sekaligus.
-- Data tersimpan lokal, tanpa internet.
-- Keterangan/cerita momen bisa ditambahkan sekarang atau nanti dari halaman detail momen (agar capture tetap cepat).
-
-### 5.2 Alur B — Moment-first
+### 5.1 Flow A — Capture-first
 
 ```
-[1] Home → "Buat Momen"
+[1] Open the app
       │
-[2] Isi nama momen (WAJIB) + tanggal (default hari ini, bisa diubah)
-      │   + keterangan/cerita (opsional)
+[2] Capture moment ── photo / video (camera) / choose file
+      │            repeated capture: keep shooting until done
+      │            all items go into one session (batch)
       │
-[3] Isi tag (WAJIB) ── aturan sama dengan Alur A
+      ▼  press "Done"
+[3] Enter tags (REQUIRED) ── type manually, auto-lowercase, space → dash
+      │                       suggestions of existing tags appear
+      │                       more than one tag allowed
       │
-[4] Tambah media ── pilih foto/video/file dari galeri (multi-select)
-      │              atau buka kamera (capture berulang)
+[4] Choose / create moment (REQUIRED) ── type a new name, or
+      │                            pick a suggestion of an existing moment
+      │                            (always shown as "Name — Date")
       │
-[5] Simpan ── tag diterapkan ke semua media yang ditambahkan
+[5] Save ── tags + moment applied to ALL items in the batch at once
 ```
 
-### 5.3 Draft Sesi Capture
+Goal: the user only has to enter tags and a moment **once** for all the photos/videos taken repeatedly in one session.
 
-- Setiap item yang diambil langsung disimpan lokal sebagai bagian dari **draft batch**, sebelum tag dan momen diisi.
-- Jika aplikasi ditutup, crash, atau HP mati di tengah sesi, draft tetap ada.
-- Saat aplikasi dibuka lagi, pengguna diberi pilihan: **lanjutkan draft** (lanjut capture atau isi tag + momen) atau **buang draft**.
-- Media di draft belum muncul di Group by Moment / Group by Tag sampai tag dan momen diisi.
-- *(Usulan)* Hanya ada satu draft aktif dalam satu waktu.
+#### Step details (Flow A)
 
-### 5.4 Menambah Media ke Momen yang Ada
+**Step 1 — Open the app**
+- *(Proposal)* The app opens straight to the camera screen / a big capture button, so no moment is missed.
 
-- Momen yang sudah ada juga bisa dibuka lalu ditambah media baru (kamera atau galeri); pengguna tetap diminta tag untuk batch media baru tersebut (default: tag terakhir yang dipakai di momen itu, bisa diubah).
+**Step 2 — Capture moment**
+- Source: photo camera, video camera, or choose a file from the device.
+- **Repeated capture:** the user can keep shooting/recording without being interrupted by any input. All results go into this session's batch.
+- Show a small counter (e.g. "12 items") and a **Done** button to move on to the tag step.
+- *(Proposal)* Before moving on, the user can review the batch and discard unwanted items.
+- Files are copied to the app's internal storage.
+
+**Step 3 — Tags (required)**
+- Manual text input.
+- While typing, the app searches existing tags (prefix / contains match) and shows suggestions.
+- Automatic normalization:
+  - lowercase: `Food` → `food`
+  - trim spaces at the start/end
+  - spaces in the middle replaced with a dash: `Bali Trip` → `bali-trip`
+  - *(Proposal)* consecutive spaces/dashes merged into one dash: `bali  trip` → `bali-trip`
+  - allowed characters are **only** `a-z`, `0-9`, and `-`; other characters are rejected while typing (they do not enter the input)
+  - *(Proposal)* leading/trailing dashes removed: `-food-` → `food`
+- At least **1 tag**; the next button is disabled until there is a tag.
+- New tags are created automatically if they don't exist yet.
+- More than one tag can be entered (shown as chips).
+- Tags entered here are applied to **all media in the capture session**; they can be changed per media item later.
+- *(Proposal)* Show recently/most frequently used tags as quick picks.
+
+**Step 4 — Moment (required)**
+- The moment name is typed freely by the user.
+- While typing, suggestions of existing moments appear, **always with the date**, for example:
+  - `Bali Trip — 12 Dec 2026`
+  - `Bali Trip — 3 Mar 2025`
+- The date shown in a suggestion = **moment date**: by default the creation date (`created_at`), or the user-defined date if it has been changed.
+- Picking a suggestion = all items in the batch are added to that moment.
+- Typing a new name = a new moment is created, with the moment date defaulting to **today** (can be changed right then or later).
+- If the name + date exactly match an existing moment, the app uses the existing moment (no duplicate is created).
+- *(Proposal)* Before typing, show a few recent moments as quick picks.
+
+**Step 5 — Save**
+- Tags and moment are applied to **all items in the batch** at once.
+- Data is stored locally, without internet.
+- The moment's description/story can be added now or later from the moment detail page (so capture stays fast).
+
+### 5.2 Flow B — Moment-first
+
+```
+[1] Home → "New moment"
+      │
+[2] Fill in moment name (REQUIRED) + date (default today, can be changed)
+      │   + description/story (optional)
+      │
+[3] Fill in tags (REQUIRED) ── same rules as Flow A
+      │
+[4] Add media ── choose photos/videos/files from the gallery (multi-select)
+      │              or open the camera (repeated capture)
+      │
+[5] Save ── tags applied to all added media
+```
+
+### 5.3 Capture Session Draft
+
+- Every captured item is immediately saved locally as part of a **draft batch**, before tags and moment are filled in.
+- If the app is closed, crashes, or the phone dies mid-session, the draft remains.
+- When the app is opened again, the user is given a choice: **resume the draft** (continue capturing or fill in tags + moment) or **discard the draft**.
+- Media in the draft does not appear in Group by Moment / Group by Tag until tags and moment are filled in.
+- *(Proposal)* Only one active draft at a time.
+
+### 5.4 Adding Media to an Existing Moment
+
+- An existing moment can also be opened and have new media added (camera or gallery); the user is still asked for tags for that new batch of media (default: the last tags used in that moment, can be changed).
 
 ---
 
 ## 6. Functional Requirements
 
 ### FR-01 — Capture Media
-- Ambil foto dan rekam video dari kamera perangkat.
-- Pilih file dari galeri/penyimpanan (multi-select).
-- Banyak item per sesi capture.
-- *(Perlu konfirmasi)* Rekam audio/voice note?
-- *(Perlu konfirmasi)* Jenis file yang didukung dan batas ukuran.
+- Take photos and record videos from the device camera.
+- Choose files from the gallery/storage (multi-select).
+- Many items per capture session.
+- *(Needs confirmation)* Record audio/voice notes?
+- *(Needs confirmation)* Supported file types and size limit.
 
 ### FR-02 — Tagging
-- Sesuai Langkah 3 di atas.
-- Tambah/hapus tag per media setelah tersimpan.
-- *(Usulan)* Halaman kelola tag: rename, merge dua tag, hapus tag.
+- As in Step 3 above.
+- Add/remove tags per media item after saving.
+- *(Proposal)* Tag management page: rename, merge two tags, delete tag.
 
-### FR-03 — Momen
-- Sesuai Langkah 4 di atas.
-- Edit nama, tanggal, dan notes momen (FR-11).
-- Pilih foto sampul (cover) dan urutan media dalam momen.
-- *(Usulan)* Pindahkan media ke momen lain, merge dua momen, split satu momen.
-- *(Usulan)* Caption per media selain cerita utama momen.
+### FR-03 — Moments
+- As in Step 4 above.
+- Edit the moment's name, date, and notes (FR-11).
+- Choose the cover photo and the order of media within the moment.
+- *(Proposal)* Move media to another moment, merge two moments, split one moment.
+- *(Proposal)* Caption per media item in addition to the moment's main story.
 
-### FR-04 — Tampilan Group by Moment
-- Daftar momen sebagai kartu: cover, nama, tanggal, jumlah media, cuplikan cerita.
-- Diurutkan berdasarkan tanggal momen (terbaru di atas).
-- Halaman detail momen: semua media + cerita + tag yang dipakai di dalamnya.
+### FR-04 — Group by Moment View
+- List of moments as cards: cover, name, date, media count, story snippet.
+- Sorted by moment date (newest on top).
+- Moment detail page: all media + story + the tags used within it.
 
-### FR-05 — Tampilan Group by Tag
-- Daftar semua tag beserta jumlah media dan thumbnail.
-- Membuka tag = semua media bertag tersebut, dikelompokkan per momen asalnya.
-- *(Usulan)* Filter kombinasi tag (mis. `keluarga` + `kuliner`).
+### FR-05 — Group by Tag View
+- List of all tags with media count and thumbnail.
+- Opening a tag = all media with that tag, grouped by the moment they come from.
+- *(Proposal)* Filter by a combination of tags (e.g. `family` + `food`).
 
-### FR-06 — Pencarian
-- Cari berdasarkan nama momen, tag, dan teks di notes.
+### FR-06 — Search
+- Search by moment name, tag, and text in notes.
 
-### FR-07 — Hapus
-- Hapus media atau momen beserta file-nya.
-- *(Usulan)* "Recently Deleted" / trash sementara.
+### FR-07 — Delete
+- Delete media or moments together with their files.
+- *(Proposal)* "Recently Deleted" / temporary trash.
 
-### FR-08 — Penyimpanan Lokal
-- Database lokal (mis. SQLite) untuk Moment, Media, Tag, MediaTag.
-- File media di direktori privat aplikasi.
-- Data tetap tersedia tanpa internet.
+### FR-08 — Local Storage
+- Local database (e.g. SQLite) for Moment, Media, Tag, MediaTag.
+- Media files in the app's private directory.
+- Data remains available without internet.
 
 ### FR-09 — Backup & Restore via Google Sign-In
-- Login Google opsional, tidak wajib untuk memakai aplikasi.
-- Backup database + media ke Google Drive milik pengguna.
-- Restore ke perangkat baru / setelah reinstall.
-- Detail di bagian 7.1.
+- Google login is optional, not required to use the app.
+- Back up database + media to the user's own Google Drive.
+- Restore to a new device / after reinstalling.
+- Details in section 7.1.
 
-### FR-10 — Backup via Telegram (Draft, perlu diskusi)
-- Detail di bagian 7.2.
+### FR-10 — Backup via Telegram (Draft, needs discussion)
+- Details in section 7.2.
 
-### FR-11 — Notes: Halaman Diary (Kanvas)
-Notes adalah **halaman diary** dari sebuah momen — seperti menempelkan foto ke buku lalu mencorat-coret dan menghiasnya. **Satu notes per momen.**
+### FR-11 — Notes: Diary Page (Canvas)
+Notes are the **diary page** of a moment — like sticking photos into a book and then doodling on and decorating it. **One notes page per moment.**
 
-#### FR-11.1 Dua mode halaman
-| Mode | Deskripsi |
+#### FR-11.1 Two page modes
+| Mode | Description |
 |---|---|
-| **Template** | Layout siap pakai: slot foto + area teks sudah diatur (mis. 1 foto besar + cerita, kolase 3 foto, polaroid + caption). Pengguna tinggal mengisi slot. |
-| **Bebas (Free Canvas)** | **Kanvas kosong** — pengguna bebas memasukkan apa saja dan menaruhnya di mana saja: foto, teks, sticker, coretan, voice note. |
+| **Template** | Ready-made layout: photo slots + text areas already arranged (e.g. 1 large photo + story, 3-photo collage, polaroid + caption). The user just fills in the slots. |
+| **Free (Free Canvas)** | **Blank canvas** — the user can freely add anything and place it anywhere: photos, text, stickers, doodles, voice notes. |
 
-- *(Usulan)* Halaman template bisa dikonversi ke mode bebas (semua elemen jadi bisa digeser), tapi tidak sebaliknya.
+- *(Proposal)* A template page can be converted to free mode (all elements become movable), but not the other way round.
 
-#### FR-11.2 Elemen yang bisa dimasukkan ke halaman
-| Elemen | Detail |
+#### FR-11.2 Elements that can be added to the page
+| Element | Detail |
 |---|---|
-| **Foto / video** | Diambil dari media momen itu. Tampil seperti foto yang ditempel ke buku (opsional: bingkai polaroid, selotip/washi tape). |
-| **Teks** | Kotak teks dengan rich text: bold, italic, underline, strikethrough, heading, list, checklist, quote, highlight / warna teks (palet terbatas). |
-| **Sticker** | Dari pack bawaan (offline) atau **sticker buatan sendiri** (FR-11.4). |
-| **Coretan (drawing)** | Gambar tangan bebas dengan jari/stylus: beberapa jenis pena, warna, ketebalan, penghapus. |
-| **Voice note** | Rekaman suara yang tampil sebagai **widget** (tombol play, durasi, waveform) dan bisa diputar langsung di halaman (FR-11.5). |
-| *(Usulan)* Elemen diary | Cap waktu, mood, cuaca, lokasi. |
+| **Photo / video** | Taken from that moment's media. Shown like a photo stuck into a book (optional: polaroid frame, tape/washi tape). |
+| **Text** | Text box with rich text: bold, italic, underline, strikethrough, heading, list, checklist, quote, highlight / text color (limited palette). |
+| **Sticker** | From a built-in pack (offline) or a **self-made sticker** (FR-11.4). |
+| **Doodle (drawing)** | Freehand drawing with finger/stylus: several pen types, colors, thicknesses, eraser. |
+| **Voice note** | A voice recording shown as a **widget** (play button, duration, waveform) that can be played directly on the page (FR-11.5). |
+| *(Proposal)* Diary elements | Timestamp, mood, weather, location. |
 
-#### FR-11.3 Manipulasi elemen (mode bebas)
-- Geser (drag), ubah ukuran (pinch), putar (rotate) setiap elemen.
-- Atur urutan lapisan: bawa ke depan / kirim ke belakang.
-- Duplikat, hapus, kunci posisi elemen.
+#### FR-11.3 Element manipulation (free mode)
+- Drag, resize (pinch), and rotate every element.
+- Set layer order: bring to front / send to back.
+- Duplicate, delete, lock an element's position.
 - Undo / redo.
-- **Autosave** setiap perubahan; tidak ada tombol simpan.
+- **Autosave** on every change; there is no save button.
 
-#### FR-11.4 Sticker buatan sendiri (cutout)
-- Pengguna bisa membuat sticker dengan **memotong objek dari foto** (mis. wajah kucing, makanan).
-- Cara memotong:
-  - **Otomatis** — deteksi objek utama (subject segmentation) dengan satu ketukan.
-  - **Manual** — lasso / gambar garis keliling objek, sebagai cadangan.
-- Hasil cutout disimpan ke koleksi sticker pribadi dan bisa dipakai ulang di momen lain.
-- *(Usulan)* Opsi garis tepi putih (outline) agar terlihat seperti sticker sungguhan.
-- **Catatan teknis (offline):** pemotongan otomatis harus berjalan **tanpa internet**.
-  - iOS: Vision / VisionKit (subject lifting) bawaan sistem, on-device.
-  - Android: ML Kit Subject Segmentation memakai model yang **diunduh lewat Google Play Services** (butuh internet sekali, dan tidak selalu tersedia). Alternatif: **bundle model segmentasi** di dalam aplikasi (mis. TFLite) agar tetap offline. Perlu dievaluasi.
+#### FR-11.4 Self-made stickers (cutout)
+- Users can make stickers by **cutting an object out of a photo** (e.g. a cat's face, food).
+- Ways to cut out:
+  - **Automatic** — detect the main object (subject segmentation) with a single tap.
+  - **Manual** — lasso / draw a line around the object, as a fallback.
+- Cutout results are saved to the personal sticker collection and can be reused in other moments.
+- *(Proposal)* White outline option so it looks like a real sticker.
+- **Technical note (offline):** automatic cutout must work **without internet**.
+  - iOS: the system's built-in Vision / VisionKit (subject lifting), on-device.
+  - Android: ML Kit Subject Segmentation uses a model that is **downloaded via Google Play Services** (needs internet once, and is not always available). Alternative: **bundle a segmentation model** in the app (e.g. TFLite) so it stays offline. Needs evaluation.
 
 #### FR-11.5 Voice note
-- Rekam suara langsung dari halaman notes.
-- Hasil rekaman tampil sebagai widget yang bisa diputar langsung (play/pause, durasi, waveform), dan bisa digeser seperti elemen lain.
-- File audio disimpan lokal bersama media momen dan ikut ter-backup.
+- Record voice directly from the notes page.
+- The recording is shown as a widget that can be played directly (play/pause, duration, waveform), and can be moved like other elements.
+- Audio files are stored locally alongside the moment's media and are included in backups.
 
-#### FR-11.6 Penyimpanan halaman
-- Halaman punya **lebar tetap** dan **tinggi tidak terbatas**: halaman memanjang ke bawah mengikuti isinya.
-- Posisi & ukuran elemen disimpan **relatif terhadap lebar halaman** (unit lebar = 1), bukan pixel, agar tata letak sama di HP berbeda ukuran.
-- Elemen di luar layar tidak di-render (virtualisasi) agar halaman panjang tetap ringan.
+#### FR-11.6 Page storage
+- The page has a **fixed width** and **unlimited height**: the page extends downward to fit its content.
+- Element position & size are stored **relative to the page width** (width unit = 1), not in pixels, so the layout is the same on phones of different sizes.
+- Off-screen elements are not rendered (virtualization) so long pages stay light.
 
-#### FR-11.7 Ekspor halaman
-- Halaman diary bisa diekspor sebagai gambar (PNG/JPEG) untuk disimpan ke galeri atau dibagikan manual lewat share sheet sistem.
-- Halaman panjang diekspor utuh sebagai satu gambar panjang. *(Usulan: opsi dipotong per layar.)*
+#### FR-11.7 Page export
+- The diary page can be exported as an image (PNG/JPEG) to save to the gallery or share manually via the system share sheet.
+- Long pages are exported whole as one long image. *(Proposal: option to split per screen.)*
 
-#### FR-11.8 Template
-- Pilihan template ditampilkan sebagai **carousel** (geser kiri-kanan untuk melihat pratinjau, ketuk untuk memakai).
-- Daftar awal: 1 foto besar + cerita, kolase 3 foto, polaroid + caption, dua foto berdampingan, foto + checklist, halaman teks saja.
-- Halaman disimpan sebagai dokumen JSON (daftar elemen + properti); teks di dalamnya ikut terindeks untuk pencarian (FR-06).
-- Berjalan sepenuhnya offline.
+#### FR-11.8 Templates
+- Template choices are shown as a **carousel** (swipe left-right to see previews, tap to use).
+- Initial list: 1 large photo + story, 3-photo collage, polaroid + caption, two photos side by side, photo + checklist, text-only page.
+- The page is stored as a JSON document (list of elements + properties); the text inside it is indexed for search (FR-06).
+- Runs fully offline.
 
 ---
 
-## 7. Detail Backup (Bahan Diskusi)
+## 7. Backup Details (Discussion Material)
 
-### 7.1 Opsi A — Google Drive (via Google Sign-In)
-- Scope Drive terbatas:
-  - `drive.appdata` — folder tersembunyi khusus aplikasi, atau
-  - `drive.file` — terlihat di Drive pengguna, hanya file buatan aplikasi.
-- Format: arsip (mis. ZIP) database + media, atau backup inkremental per file.
-- Kelebihan: kuota 15 GB gratis, restore mudah, API resmi & stabil.
-- Kekurangan: perlu verifikasi OAuth app di Google Cloud Console untuk rilis publik.
+### 7.1 Option A — Google Drive (via Google Sign-In)
+- Limited Drive scope:
+  - `drive.appdata` — a hidden app-specific folder, or
+  - `drive.file` — visible in the user's Drive, only files created by the app.
+- Format: archive (e.g. ZIP) of database + media, or incremental per-file backup.
+- Pros: 15 GB free quota, easy restore, official & stable API.
+- Cons: requires OAuth app verification in Google Cloud Console for a public release.
 
-### 7.2 Opsi B — Telegram
+### 7.2 Option B — Telegram
 
 **B1. Telegram Bot API**
-- Pengguna membuat bot via @BotFather, memasukkan bot token + chat ID.
-- Upload maks **50 MB** per file; download (`getFile`) maks **20 MB** per file → backup dipecah (chunk) ≤ 20 MB.
-- Aplikasi menyimpan indeks `file_id` untuk restore.
-- Kelebihan: implementasi relatif mudah. Kekurangan: setup bot teknis untuk pengguna awam.
+- The user creates a bot via @BotFather and enters the bot token + chat ID.
+- Upload max **50 MB** per file; download (`getFile`) max **20 MB** per file → backup is split into chunks ≤ 20 MB.
+- The app stores a `file_id` index for restore.
+- Pros: relatively easy to implement. Cons: bot setup is technical for non-technical users.
 
 **B2. Telegram Client API (MTProto / TDLib)**
-- Login nomor telepon, backup ke **Saved Messages**, batas file 2 GB (4 GB Premium).
-- Kelebihan: UX natural, batas besar. Kekurangan: implementasi kompleks, perlu `api_id`/`api_hash`, risiko ToS.
+- Phone number login, back up to **Saved Messages**, file limit 2 GB (4 GB Premium).
+- Pros: natural UX, large limit. Cons: complex implementation, needs `api_id`/`api_hash`, ToS risk.
 
-**Rekomendasi awal:**
-1. Google Drive sebagai backup utama (MVP).
-2. Telegram sebagai opsi lanjutan, mulai dari B1 + chunking ≤ 20 MB.
-3. Enkripsi backup di perangkat (mis. AES-256 dengan passphrase pengguna) sebelum dikirim ke cloud mana pun.
+**Initial recommendation:**
+1. Google Drive as the main backup (MVP).
+2. Telegram as an advanced option, starting with B1 + chunking ≤ 20 MB.
+3. Encrypt the backup on the device (e.g. AES-256 with a user passphrase) before sending it to any cloud.
 
 ---
 
 ## 8. Design Guidelines
 
-Target: **minimalis, tenang di mata, tidak terasa "AI slop"/template generik**, dan flow mudah dipakai.
+Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic template**, and an easy-to-use flow.
 
-### 8.1 Prinsip
-1. **Konten adalah hero.** Foto/video mengambil ruang terbesar; UI mengalah.
-2. **Sedikit elemen, banyak ruang.** Whitespace yang cukup, tanpa kartu bertumpuk berlebihan.
-3. **Satu aksen warna.** Palet netral (putih/hitam/abu hangat) + satu warna aksen untuk aksi utama.
-4. **Tipografi sebagai struktur.** Hierarki dibangun dari ukuran & weight huruf, bukan dari kotak, garis, dan ikon berlebihan. Maksimal 1–2 typeface.
-5. **Flow pendek.** Capture → tag → nama momen → simpan, tanpa layar tambahan yang tidak perlu. Aksi utama di zona jempol (bagian bawah layar).
-6. **Konsisten.** Grid 8pt, radius sudut seragam, ikon dari satu set yang sama.
-7. **Light & dark mode** dari awal.
+### 8.1 Principles
+1. **Content is the hero.** Photos/videos take up the most space; the UI steps back.
+2. **Few elements, lots of space.** Enough whitespace, without excessive stacked cards.
+3. **One accent color.** Neutral palette (white/black/warm gray) + one accent color for the primary action.
+4. **Typography as structure.** Hierarchy is built from font size & weight, not from excessive boxes, lines, and icons. Maximum 1–2 typefaces.
+5. **Short flow.** Capture → tags → moment name → save, without unnecessary extra screens. Primary actions in the thumb zone (bottom of the screen).
+6. **Consistent.** 8pt grid, uniform corner radius, icons from a single set.
+7. **Light & dark mode** from the start.
 
-### 8.2 Yang Dihindari (ciri "AI slop")
-- Gradient ungu/biru neon, glassmorphism, glow, dan shadow tebal.
-- Emoji sebagai ikon, ilustrasi 3D/blob generik.
-- Kartu dengan border + shadow + gradient sekaligus.
-- Terlalu banyak badge, chip warna-warni, dan label dekoratif.
-- Teks marketing/onboarding panjang yang tidak perlu.
-- Animasi berlebihan; gunakan transisi halus dan cepat saja.
+### 8.2 What to Avoid ("AI slop" traits)
+- Purple/neon blue gradients, glassmorphism, glow, and heavy shadows.
+- Emoji as icons, generic 3D/blob illustrations.
+- Cards with border + shadow + gradient all at once.
+- Too many badges, colorful chips, and decorative labels.
+- Long, unnecessary marketing/onboarding text.
+- Excessive animation; use only smooth and quick transitions.
 
-### 8.3 Referensi Arah Visual (untuk didiskusikan)
-- Nuansa seperti jurnal/buku foto: tenang, editorial, banyak ruang putih.
-- Rekomendasi: buat moodboard + wireframe low-fidelity untuk 5 layar inti sebelum high-fidelity:
-  1. Kamera / capture
-  2. Input tag
-  3. Input nama momen
+### 8.3 Visual Direction References (for discussion)
+- A journal/photo book feel: calm, editorial, lots of white space.
+- Recommendation: make a moodboard + low-fidelity wireframes for the 5 core screens before high-fidelity:
+  1. Camera / capture
+  2. Tag input
+  3. Moment name input
   4. Home — Group by Moment
-  5. Group by Tag + detail momen
+  5. Group by Tag + moment detail
 
 ---
 
 ## 9. Permissions
 
-| Permission | Tujuan | Wajib? |
+| Permission | Purpose | Required? |
 |---|---|---|
-| Camera | Foto & video momen | Ya (saat capture) |
-| Microphone | Rekam suara pada video dan voice note di notes | Ya (saat merekam) |
-| Akses media / file (photo picker) | Upload file dari galeri | Ya (saat upload) |
-| Internet | **Hanya** untuk backup/restore | Hanya saat backup |
-| Location | Jika momen menyimpan lokasi (GPS tidak butuh internet) | Perlu konfirmasi |
+| Camera | Moment photos & videos | Yes (when capturing) |
+| Microphone | Record sound in videos and voice notes in notes | Yes (when recording) |
+| Media / file access (photo picker) | Upload files from the gallery | Yes (when uploading) |
+| Internet | **Only** for backup/restore | Only when backing up |
+| Location | If moments store a location (GPS does not need internet) | Needs confirmation |
 
-**Catatan teknis:**
-- Di **Android**, permission `INTERNET` bersifat all-or-nothing — tidak bisa dibatasi per domain di level OS. Pembatasan "internet hanya untuk backup" dijamin di level aplikasi: tanpa SDK analytics/iklan, network call hanya di modul backup.
-- Di **iOS** tidak ada permission internet; prinsip sama di level kode.
-- Gunakan Android Photo Picker agar tidak perlu akses penyimpanan penuh.
+**Technical notes:**
+- On **Android**, the `INTERNET` permission is all-or-nothing — it cannot be restricted per domain at the OS level. The "internet only for backup" restriction is guaranteed at the app level: no analytics/ads SDKs, network calls only in the backup module.
+- On **iOS** there is no internet permission; the same principle applies at the code level.
+- Use the Android Photo Picker so full storage access is not needed.
 
 ---
 
 ## 10. Non-Functional Requirements
 
-| ID | Kategori | Requirement |
+| ID | Category | Requirement |
 |---|---|---|
-| NFR-01 | Offline | Semua fitur selain backup berfungsi tanpa internet. |
-| NFR-02 | Privasi | Tidak ada analytics/tracking/iklan. Tidak ada data ke server pihak aplikasi. |
-| NFR-03 | Keamanan | Token (Google/Telegram) disimpan di secure storage (Android Keystore / iOS Keychain). |
-| NFR-04 | Keamanan | *(Usulan)* Kunci aplikasi dengan PIN/biometrik. |
-| NFR-05 | Keamanan | *(Usulan)* Enkripsi backup sebelum upload. |
-| NFR-06 | Performa | Daftar momen/tag tetap lancar dengan ribuan item (thumbnail, lazy loading). |
-| NFR-07 | Performa | Suggestion tag & momen muncul instan saat mengetik (< 100 ms, query lokal ber-index). |
-| NFR-08 | Kecepatan capture | Dari buka app sampai kamera siap ≤ 2 detik (target). |
-| NFR-09 | Penyimpanan | *(Usulan)* Kompresi foto/video opsional. |
-| NFR-10 | Keandalan | Backup bisa dilanjutkan jika koneksi terputus (resumable/chunked). |
-| NFR-11 | Ringan | Ukuran unduhan dari Play Store target **< 25 MB** (App Bundle, split per ABI). Dependensi seminimal mungkin. |
-| NFR-12 | Ringan | Cold start < 2 detik di HP kelas menengah; pemakaian memori saat browsing < 200 MB. |
-| NFR-13 | Ringan | Gambar selalu di-decode sesuai ukuran tampil (thumbnail), bukan resolusi penuh; video hanya diputar saat dibuka. |
-| NFR-14 | Ringan | Tidak ada proses latar belakang kecuali backup yang dijadwalkan pengguna. |
+| NFR-01 | Offline | All features other than backup work without internet. |
+| NFR-02 | Privacy | No analytics/tracking/ads. No data to the app's own servers. |
+| NFR-03 | Security | Tokens (Google/Telegram) are stored in secure storage (Android Keystore / iOS Keychain). |
+| NFR-04 | Security | *(Proposal)* App lock with PIN/biometrics. |
+| NFR-05 | Security | *(Proposal)* Encrypt backups before upload. |
+| NFR-06 | Performance | Moment/tag lists stay smooth with thousands of items (thumbnails, lazy loading). |
+| NFR-07 | Performance | Tag & moment suggestions appear instantly while typing (< 100 ms, indexed local query). |
+| NFR-08 | Capture speed | From opening the app to the camera being ready ≤ 2 seconds (target). |
+| NFR-09 | Storage | *(Proposal)* Optional photo/video compression. |
+| NFR-10 | Reliability | Backup can resume if the connection drops (resumable/chunked). |
+| NFR-11 | Lightweight | Play Store download size target **< 25 MB** (App Bundle, split per ABI). As few dependencies as possible. |
+| NFR-12 | Lightweight | Cold start < 2 seconds on a mid-range phone; memory usage while browsing < 200 MB. |
+| NFR-13 | Lightweight | Images are always decoded at their display size (thumbnail), not full resolution; videos are only played when opened. |
+| NFR-14 | Lightweight | No background processes except user-scheduled backups. |
 
 ---
 
-## 11. Platform & Teknologi
+## 11. Platform & Technology
 
-- **Target platform:** Android dulu (rilis pertama), iOS menyusul. Semua keputusan desain, aset, dan teknologi sejak awal harus siap untuk iOS.
-- Karena dua platform, stack harus **cross-platform** (satu codebase):
-  - **Flutter** *(rekomendasi)* — satu codebase Android + iOS, plugin kamera, SQLite, Google Sign-In, dan secure storage matang; rendering UI konsisten di kedua platform (cocok untuk desain custom minimalis).
-  - **React Native** — alternatif, ekosistem JS.
-  - Native (Kotlin + Swift) — tidak direkomendasikan karena dua codebase.
-- Kandidat library rich text editor (Flutter), perlu dievaluasi untuk dukungan sticker/embed custom:
-  - `flutter_quill` — format Delta (JSON), mendukung custom embed.
-  - `appflowy_editor` / `super_editor` — editor berbasis blok, lebih fleksibel untuk elemen custom.
-  - Karena halaman notes berupa kanvas bebas, editor dibangun sebagai **kanvas custom** (Flutter `Stack` + gesture transform + `CustomPainter` untuk coretan); rich text editor hanya dipakai di dalam elemen kotak teks.
-  - Kandidat library pendukung: `perfect_freehand` (coretan halus), `record` + `just_audio` (voice note), TFLite / ML Kit (cutout sticker).
-- Hal yang perlu disiapkan untuk iOS sejak awal:
-  - Aset ikon iOS (1024 × 1024, varian default / dark / tinted).
-  - Teks izin (permission usage description) untuk kamera, mikrofon, foto, lokasi.
-  - Google Sign-In: OAuth client untuk iOS selain Android.
-  - Akun Apple Developer saat masuk fase iOS.
+- **Target platform:** Android first (first release), iOS to follow. All design, asset, and technology decisions must be iOS-ready from the start.
+- Because there are two platforms, the stack must be **cross-platform** (one codebase):
+  - **Flutter** *(recommended)* — one codebase for Android + iOS, mature camera, SQLite, Google Sign-In, and secure storage plugins; consistent UI rendering on both platforms (suits a custom minimalist design).
+  - **React Native** — alternative, JS ecosystem.
+  - Native (Kotlin + Swift) — not recommended because of two codebases.
+- Rich text editor library candidates (Flutter), to be evaluated for custom sticker/embed support:
+  - `flutter_quill` — Delta format (JSON), supports custom embeds.
+  - `appflowy_editor` / `super_editor` — block-based editors, more flexible for custom elements.
+  - Because the notes page is a free canvas, the editor is built as a **custom canvas** (Flutter `Stack` + gesture transform + `CustomPainter` for doodles); the rich text editor is only used inside text box elements.
+  - Supporting library candidates: `perfect_freehand` (smooth doodles), `record` + `just_audio` (voice notes), TFLite / ML Kit (sticker cutout).
+- Things to prepare for iOS from the start:
+  - iOS icon assets (1024 × 1024, default / dark / tinted variants).
+  - Permission text (permission usage descriptions) for camera, microphone, photos, location.
+  - Google Sign-In: an OAuth client for iOS in addition to Android.
+  - An Apple Developer account when entering the iOS phase.
 
-### 11.1 Aset Brand & Ikon (lihat canvas desain)
+### 11.1 Brand & Icon Assets (see design canvas)
 
-| Platform | Aset |
+| Platform | Assets |
 |---|---|
-| Master | SVG logo mark, wordmark, lockup (terang & gelap) |
-| Android | Adaptive icon: foreground, background, monochrome (themed icon Android 13+), kanvas 108 dp dengan zona aman 66 dp |
-| Android | Legacy PNG mdpi–xxxhdpi, ikon Play Store 512 × 512, feature graphic 1024 × 500 |
-| Android | Splash screen icon (Android 12+ SplashScreen API), ikon notifikasi putih 24 dp |
-| iOS | AppIcon 1024 × 1024 tanpa transparansi: default, dark, tinted |
+| Master | SVG logo mark, wordmark, lockup (light & dark) |
+| Android | Adaptive icon: foreground, background, monochrome (themed icon Android 13+), 108 dp canvas with a 66 dp safe zone |
+| Android | Legacy PNG mdpi–xxxhdpi, Play Store icon 512 × 512, feature graphic 1024 × 500 |
+| Android | Splash screen icon (Android 12+ SplashScreen API), white 24 dp notification icon |
+| iOS | AppIcon 1024 × 1024 without transparency: default, dark, tinted |
 
 ---
 
 ## 12. Open Questions
 
-1. ~~Platform target~~ → diputuskan: Android dulu, iOS menyusul (lihat bagian 11).
-2. Audio/voice note termasuk jenis media?
-3. Jenis file apa saja yang boleh di-upload? Ada batas ukuran?
-4. Field tambahan momen: lokasi, mood, orang, dll.?
-5. Apakah lokasi GPS ingin direkam otomatis?
-6. Google Drive: backup disembunyikan (`appdata`) atau terlihat di Drive pengguna?
-7. Backup manual saja, atau otomatis terjadwal (mis. tiap malam saat Wi-Fi)?
-8. Telegram: Bot API (B1) atau login user (B2)? Masuk MVP?
-9. Perlu enkripsi backup dengan password pengguna?
-10. Perlu kunci aplikasi (PIN/biometrik)?
-11. Bahasa aplikasi: Indonesia, Inggris, atau keduanya?
-12. ~~Nama aplikasi~~ → diputuskan: **moments**.
-13. Jika nama + tanggal sama, apakah otomatis digabung ke momen yang ada, atau pengguna ditanya dulu?
-14. Perlu tingkat **Koleksi/Album** di atas momen, atau cukup Moment + Tag? (Usulan: cukup Moment + Tag untuk MVP.)
-15. Caption per media perlu di MVP, atau cukup cerita per momen?
-16. Alur A: urutan tag dulu baru momen (sesuai flow sekarang), atau momen dulu? *(Pertimbangan: memilih momen dulu bisa memberi suggestion tag dari momen tersebut.)*
-17. Alur B: "pilih foto" hanya dari galeri perangkat, atau juga dari media yang **sudah ada di aplikasi** (memindahkan dari momen lain)?
-18. ~~Penempatan sticker~~ → diputuskan: bebas (kanvas).
-19. ~~Sumber sticker~~ → diputuskan: pack bawaan + buatan sendiri dari cutout objek foto.
-20. ~~Isi notes lain~~ → diputuskan: coretan, voice note (widget yang bisa diputar), foto.
-21. ~~Konsep diary~~ → diputuskan: notes per momen.
-22. ~~Ukuran halaman~~ → diputuskan: lebar tetap, memanjang ke bawah.
-23. ~~Template~~ → diputuskan: daftar usulan, dipilih lewat carousel.
-24. ~~Sticker bawaan~~ → diputuskan: desain sendiri + aset gratis dari Flaticon. **Catatan lisensi:** lisensi gratis Flaticon mewajibkan atribusi (perlu halaman kredit di aplikasi); cek syarat tiap aset sebelum dibundel.
-25. **Cutout Android:** boleh memakai ML Kit (model diunduh sekali lewat Google Play Services), atau wajib 100% offline dengan model yang dibundel di aplikasi (ukuran app bertambah)?
-26. ~~Ekspor halaman~~ → diputuskan: ya (FR-11.7).
+1. ~~Target platform~~ → decided: Android first, iOS to follow (see section 11).
+2. Is audio/voice note a media type?
+3. Which file types may be uploaded? Is there a size limit?
+4. Additional moment fields: location, mood, people, etc.?
+5. Should GPS location be recorded automatically?
+6. Google Drive: backup hidden (`appdata`) or visible in the user's Drive?
+7. Manual backup only, or automatic scheduled (e.g. every night on Wi-Fi)?
+8. Telegram: Bot API (B1) or user login (B2)? Part of the MVP?
+9. Is backup encryption with a user password needed?
+10. Is an app lock (PIN/biometrics) needed?
+11. ~~App language~~ → decided: English (app UI and all documentation).
+12. ~~App name~~ → decided: **moments**.
+13. If name + date are the same, are they automatically merged into the existing moment, or is the user asked first?
+14. Is a **Collection/Album** level above moments needed, or are Moment + Tag enough? (Proposal: Moment + Tag is enough for the MVP.)
+15. Is a caption per media item needed in the MVP, or is a story per moment enough?
+16. Flow A: tags first then moment (as in the current flow), or moment first? *(Consideration: choosing the moment first can provide tag suggestions from that moment.)*
+17. Flow B: does "choose photos" only pick from the device gallery, or also from media **already in the app** (moving it from another moment)?
+18. ~~Sticker placement~~ → decided: free (canvas).
+19. ~~Sticker sources~~ → decided: built-in pack + self-made from photo object cutouts.
+20. ~~Other notes content~~ → decided: doodles, voice notes (playable widget), photos.
+21. ~~Diary concept~~ → decided: notes per moment.
+22. ~~Page size~~ → decided: fixed width, extends downward.
+23. ~~Templates~~ → decided: proposed list, chosen via a carousel.
+24. ~~Built-in stickers~~ → decided: own designs + free assets from Flaticon. **License note:** Flaticon's free license requires attribution (needs a credits page in the app); check each asset's terms before bundling.
+25. **Android cutout:** may ML Kit be used (model downloaded once via Google Play Services), or must it be 100% offline with a model bundled in the app (larger app size)?
+26. ~~Page export~~ → decided: yes (FR-11.7).
 ---
 
 ## 13. Decision Log
 
-| Tanggal | Keputusan | Alasan |
+| Date | Decision | Rationale |
 |---|---|---|
-| 2026-12-08 | Aplikasi offline-first, data lokal | Requirement awal pengguna |
-| 2026-12-08 | Internet hanya untuk backup | Requirement awal pengguna |
-| 2026-12-08 | Foto dikelompokkan per momen (grup), bukan timeline datar | Pembeda utama dari galeri bawaan smartphone |
-| 2026-12-08 | Dua cara grouping: by Moment dan by Tag | Momen = kejadian, tag = tema lintas momen |
-| 2026-12-08 | Tag disimpan lowercase, autocomplete dari tag yang ada | Hindari duplikat tag karena beda huruf besar/kecil |
-| 2026-12-08 | Identitas momen = nama + tanggal; suggestion selalu tampil dengan tanggal | Bedakan momen bernama sama di tanggal berbeda |
-| 2026-12-08 | Media mendukung foto, video, dan file | Requirement pengguna |
-| 2026-12-08 | Desain minimalis, hindari gaya "AI slop" | Requirement pengguna |
-| 2026-12-08 | Spasi pada tag otomatis diganti dash (`liburan bali` → `liburan-bali`) | Format tag konsisten |
-| 2026-12-08 | Tag (min. 1) dan momen wajib untuk setiap media | Semua media pasti terkelompok |
-| 2026-12-08 | Capture berulang dalam satu batch; tag + momen diisi sekali untuk seluruh batch | Hindari input tag berulang |
-| 2026-12-08 | Momen bebas (tanpa batas rentang waktu); tanggal momen = created_at atau tanggal yang didefinisikan pengguna, ditampilkan di suggestion | Menjawab kasus momen multi-hari tanpa kompleksitas rentang tanggal |
-| 2026-12-08 | Dua pintu masuk: Capture-first (A) dan Moment-first (B) | Pengguna bisa buat momen dulu lalu pilih foto |
-| 2026-12-08 | Momen tanpa batas rentang waktu (dikonfirmasi) | Momen multi-hari cukup satu momen dengan satu tanggal |
-| 2026-12-08 | Karakter tag hanya `a-z`, `0-9`, `-` | Format tag sederhana & konsisten |
-| 2026-12-08 | Sesi capture disimpan sebagai draft sampai tag + momen diisi | Foto tidak hilang jika app tertutup/crash |
-| 2026-12-08 | Platform: Android dulu, iOS menyusul; semua disiapkan untuk keduanya | Rilis bertahap tanpa kerja ulang |
-| 2026-12-08 | Stack cross-platform (rekomendasi Flutter) | Satu codebase untuk Android & iOS |
-| 2026-12-08 | Nama aplikasi: **moments** | Keputusan pengguna |
-| 2026-12-08 | Positioning: diary yang menangkap setiap momen, lebih ekspresif | Keputusan pengguna |
-| 2026-12-08 | Notes momen berupa rich text editor + sticker | Ruang ekspresif seperti menghias halaman diary |
-| 2026-12-08 | Logo: lanjutkan turunan arah A + C dengan filosofi jelas; palet kertas / tinta / merah rekam dipertahankan | Masukan pengguna |
-| 2026-12-08 | Logo: opsi 2 dikembangkan agar jelas berbentuk buku/diary | Masukan pengguna: opsi 2 belum terbaca sebagai buku |
-| 2026-12-08 | Notes = halaman diary berbentuk kanvas, satu per momen, dua mode: template & bebas | Seperti menempel foto di buku lalu mencorat-coret |
-| 2026-12-08 | Isi halaman: foto, teks rich, sticker (bawaan + cutout sendiri), coretan, voice note widget | Keputusan pengguna |
-| 2026-12-08 | Logo final: **Buku 1 — diary dengan pita** | Keputusan pengguna |
-| 2026-12-08 | Halaman notes memanjang ke bawah; template via carousel; ekspor halaman sebagai gambar | Keputusan pengguna |
-| 2026-12-08 | Sticker bawaan: desain sendiri + aset gratis Flaticon (dengan atribusi) | Keputusan pengguna |
-| 2026-12-08 | Aplikasi harus ringan (NFR-11 s.d. NFR-14); minSdk Android 26 | Keputusan pengguna; minSdk 26 memungkinkan ikon full vector (tanpa PNG) |
-| 2026-12-08 | Implementasi dimulai: Flutter, Android dulu | Keputusan pengguna |
-| 2026-12-08 | Template diterapkan sebagai elemen awal yang tetap bebas diedit; ditambahkan di bawah isi yang ada | Memenuhi FR-11.1 tanpa dua mode editor; tidak menimpa konten |
-| 2026-12-08 | Sticker buatan sendiri: cutout manual (lasso) dulu; otomatis menunggu Open Question 25 | Tetap 100 % offline tanpa menambah ukuran app |
+| 2026-12-08 | Offline-first app, local data | User's initial requirement |
+| 2026-12-08 | Internet only for backup | User's initial requirement |
+| 2026-12-08 | Photos grouped per moment (group), not a flat timeline | Main differentiator from the smartphone's built-in gallery |
+| 2026-12-08 | Two ways of grouping: by Moment and by Tag | Moment = event, tag = theme across moments |
+| 2026-12-08 | Tags stored lowercase, autocomplete from existing tags | Avoid duplicate tags caused by upper/lower case differences |
+| 2026-12-08 | Moment identity = name + date; suggestions always shown with the date | Distinguish moments with the same name on different dates |
+| 2026-12-08 | Media supports photos, videos, and files | User requirement |
+| 2026-12-08 | Minimalist design, avoid the "AI slop" style | User requirement |
+| 2026-12-08 | Spaces in tags automatically replaced with a dash (`bali trip` → `bali-trip`) | Consistent tag format |
+| 2026-12-08 | Tags (min. 1) and a moment are required for every media item | All media is guaranteed to be grouped |
+| 2026-12-08 | Repeated capture in one batch; tags + moment filled in once for the whole batch | Avoid entering tags repeatedly |
+| 2026-12-08 | Open-ended moments (no time-range limit); moment date = created_at or a user-defined date, shown in suggestions | Handles multi-day moments without the complexity of date ranges |
+| 2026-12-08 | Two entry points: Capture-first (A) and Moment-first (B) | Users can create a moment first and then choose photos |
+| 2026-12-08 | Moments without a time-range limit (confirmed) | A multi-day moment is just one moment with one date |
+| 2026-12-08 | Tag characters only `a-z`, `0-9`, `-` | Simple & consistent tag format |
+| 2026-12-08 | Capture session saved as a draft until tags + moment are filled in | Photos are not lost if the app is closed/crashes |
+| 2026-12-08 | Platform: Android first, iOS to follow; everything prepared for both | Staged release without rework |
+| 2026-12-08 | Cross-platform stack (Flutter recommended) | One codebase for Android & iOS |
+| 2026-12-08 | App name: **moments** | User decision |
+| 2026-12-08 | Positioning: a diary that captures every moment, more expressive | User decision |
+| 2026-12-08 | Moment notes as a rich text editor + stickers | An expressive space like decorating a diary page |
+| 2026-12-08 | Logo: continue derivatives of directions A + C with a clear philosophy; keep the paper / ink / record-red palette | User feedback |
+| 2026-12-08 | Logo: option 2 developed so it clearly reads as a book/diary | User feedback: option 2 did not yet read as a book |
+| 2026-12-08 | Notes = canvas-style diary page, one per moment, two modes: template & free | Like sticking photos into a book and then doodling |
+| 2026-12-08 | Page content: photos, rich text, stickers (built-in + own cutouts), doodles, voice note widget | User decision |
+| 2026-12-08 | Final logo: **Book 1 — diary with a ribbon** | User decision |
+| 2026-12-08 | Notes page extends downward; templates via carousel; page export as an image | User decision |
+| 2026-12-08 | Built-in stickers: own designs + free Flaticon assets (with attribution) | User decision |
+| 2026-12-08 | The app must be lightweight (NFR-11 to NFR-14); Android minSdk 26 | User decision; minSdk 26 allows a full vector icon (no PNG) |
+| 2026-12-08 | Implementation started: Flutter, Android first | User decision |
+| 2026-12-08 | Templates applied as starting elements that remain freely editable; added below existing content | Meets FR-11.1 without two editor modes; does not overwrite content |
+| 2026-12-08 | Self-made stickers: manual cutout (lasso) first; automatic waits on Open Question 25 | Stays 100 % offline without increasing app size |
+| 2026-12-08 | App UI and all documentation in English | User decision |
 
 ---
 
 ## 14. Changelog
 
-| Versi | Tanggal | Perubahan |
+| Version | Date | Changes |
 |---|---|---|
-| 0.1 | 2026-12-08 | Draft awal dari 7 poin requirement awal |
-| 0.2 | 2026-12-08 | Tambah konsep pengelompokan foto per momen |
-| 0.3 | 2026-12-08 | Tambah tag (lowercase + autocomplete), Group by Tag, identitas momen nama + tanggal, capture flow 5 langkah, design guidelines; struktur dokumen disusun ulang |
-| 0.4 | 2026-12-08 | Tag spasi → dash; tag & momen wajib; capture berulang per batch; tanggal momen di suggestion; tambah Alur B (Moment-first); update Open Questions |
-| 0.5 | 2026-12-08 | Karakter tag `a-z0-9-`; tambah Draft Sesi Capture (5.3); konfirmasi momen tanpa batas waktu |
-| 0.6 | 2026-12-08 | Platform Android dulu + iOS menyusul; rekomendasi Flutter; daftar aset ikon per platform (11.1) |
-| 0.7 | 2026-12-08 | Nama "moments"; positioning diary; FR-11 Notes (RTE + sticker); entitas Sticker; kandidat library RTE; Open Questions 18–22 |
-| 0.8 | 2026-12-08 | FR-11 ditulis ulang: halaman diary kanvas (template / bebas), coretan, voice note widget, sticker cutout; entitas NotePage & VoiceNote; Open Questions 22–26 |
-| 0.9 | 2026-12-08 | Logo final Buku 1; halaman memanjang; template carousel; ekspor (FR-11.7); NFR ringan 11–14; mulai implementasi |
+| 0.1 | 2026-12-08 | Initial draft from the 7 initial requirement points |
+| 0.2 | 2026-12-08 | Added the concept of grouping photos per moment |
+| 0.3 | 2026-12-08 | Added tags (lowercase + autocomplete), Group by Tag, moment identity name + date, 5-step capture flow, design guidelines; document structure reorganized |
+| 0.4 | 2026-12-08 | Tag spaces → dash; tags & moment required; repeated capture per batch; moment date in suggestions; added Flow B (Moment-first); updated Open Questions |
+| 0.5 | 2026-12-08 | Tag characters `a-z0-9-`; added Capture Session Draft (5.3); confirmed moments without a time limit |
+| 0.6 | 2026-12-08 | Android first + iOS to follow; Flutter recommended; icon asset list per platform (11.1) |
+| 0.7 | 2026-12-08 | Name "moments"; diary positioning; FR-11 Notes (RTE + stickers); Sticker entity; RTE library candidates; Open Questions 18–22 |
+| 0.8 | 2026-12-08 | FR-11 rewritten: canvas diary page (template / free), doodles, voice note widget, cutout stickers; NotePage & VoiceNote entities; Open Questions 22–26 |
+| 0.9 | 2026-12-08 | Final logo Book 1; extending page; template carousel; export (FR-11.7); lightweight NFRs 11–14; implementation started |
+| 1.0 | 2026-12-08 | All documentation and app UI translated to English |

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
@@ -58,7 +59,7 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$total item · ${groups.length} momen',
+                        '${itemCount(total)} · ${momentCount(groups.length)}',
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ],

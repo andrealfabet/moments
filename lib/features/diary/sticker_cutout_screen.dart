@@ -156,7 +156,7 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
         appBar: AppBar(
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,
-          title: const Text('Buat stiker'),
+          title: const Text('Make sticker'),
         ),
         body: SafeArea(
           child: Column(
@@ -164,7 +164,7 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
                 child: Text(
-                  'Lingkari objek dengan satu tarikan jari.',
+                  'Trace around an object in one stroke.',
                   style: TextStyle(color: Colors.white70),
                 ),
               ),
@@ -215,11 +215,11 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
                               _points.clear();
                               _closed = false;
                             }),
-                      child: const Text('Ulangi'),
+                      child: const Text('Redo'),
                     ),
                     const Spacer(),
                     const Text(
-                      'Garis putih',
+                      'White outline',
                       style: TextStyle(color: Colors.white70),
                     ),
                     Switch(
@@ -232,7 +232,7 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
                         minimumSize: const Size(96, 48),
                       ),
                       onPressed: _canSave ? _save : null,
-                      child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+                      child: Text(_saving ? 'Saving…' : 'Save'),
                     ),
                   ],
                 ),

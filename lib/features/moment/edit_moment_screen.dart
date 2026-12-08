@@ -68,7 +68,7 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+        const SnackBar(content: Text('Could not save. Please try again.')),
       );
     }
   }
@@ -78,18 +78,18 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Momen sudah ada'),
+        title: const Text('Moment already exists'),
         content: Text(
-          '"$label" sudah ada. Gabungkan semua media ke momen tersebut?',
+          '"$label" already exists. Merge all media into that moment?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Gabungkan'),
+            child: const Text('Merge'),
           ),
         ],
       ),
@@ -104,13 +104,13 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
         builder: (_) => MomentDetailScreen(momentId: other.id),
       ),
     );
-    showAppMessage('Digabungkan ke "$label"');
+    showAppMessage('Merged into "$label"');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit momen')),
+      appBar: AppBar(title: const Text('Edit moment')),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -122,7 +122,7 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
                   TextField(
                     controller: _name,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Nama momen'),
+                    decoration: const InputDecoration(labelText: 'Moment name'),
                   ),
                   const SizedBox(height: 12),
                   InkWell(
@@ -130,7 +130,7 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: InputDecorator(
                       decoration: const InputDecoration(
-                        labelText: 'Tanggal momen',
+                        labelText: 'Moment date',
                         suffixIcon: Icon(
                           Icons.calendar_today_outlined,
                           size: 20,
@@ -146,7 +146,7 @@ class _EditMomentScreenState extends State<EditMomentScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FilledButton(
                 onPressed: _canSave ? _save : null,
-                child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+                child: Text(_saving ? 'Saving…' : 'Save'),
               ),
             ),
           ],

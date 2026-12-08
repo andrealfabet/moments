@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import 'capture_flow.dart';
@@ -92,13 +93,13 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
       if (!mounted) return;
       finishCaptureFlow(
         context,
-        message: '${widget.itemCount} item tersimpan ke "$name"',
+        message: '${itemCount(widget.itemCount)} saved to "$name"',
       );
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+        const SnackBar(content: Text('Could not save. Please try again.')),
       );
     }
   }
@@ -123,7 +124,7 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Text(
-                'Momen',
+                'Moment',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
             ),
@@ -134,7 +135,7 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
                 runSpacing: 4,
                 children: [
                   Text(
-                    '${widget.itemCount} item ·',
+                    '${itemCount(widget.itemCount)} ·',
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                   for (final t in widget.tags)
@@ -151,8 +152,8 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
-                  labelText: 'Nama momen',
-                  hintText: 'mis. Ulang tahun ibu',
+                  labelText: 'Moment name',
+                  hintText: 'e.g. Birthday dinner',
                 ),
               ),
             ),
@@ -164,18 +165,18 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
                   if (showCreate)
                     ListTile(
                       leading: const Icon(Icons.add),
-                      title: Text('Buat momen "$_name"'),
+                      title: Text('Create moment "$_name"'),
                       subtitle: Text(formatMomentDate(newDateKey)),
                       trailing: TextButton(
                         onPressed: _pickDate,
-                        child: const Text('Ubah tanggal'),
+                        child: const Text('Change date'),
                       ),
                     ),
                   if (_suggestions.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                       child: Text(
-                        _name.isEmpty ? 'Momen terbaru' : 'Momen yang ada',
+                        _name.isEmpty ? 'Recent moments' : 'Existing moments',
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
                           fontSize: 13,
@@ -199,7 +200,7 @@ class _MomentStepScreenState extends State<MomentStepScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FilledButton(
                 onPressed: _canSave ? _save : null,
-                child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+                child: Text(_saving ? 'Saving…' : 'Save'),
               ),
             ),
           ],

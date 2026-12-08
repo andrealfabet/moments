@@ -6,7 +6,7 @@ import '../../data/repository.dart';
 import '../../widgets/tag_editor.dart';
 import '../capture/capture_flow.dart';
 
-/// Alur B (Moment-first, REQUIREMENTS 5.2): name + date + tags first,
+/// Flow B (Moment-first, REQUIREMENTS 5.2): name + date + tags first,
 /// then the camera / gallery. The moment is created when media is saved,
 /// so an abandoned form never leaves an empty moment behind.
 class NewMomentScreen extends StatefulWidget {
@@ -91,10 +91,10 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
-                  Text('Momen baru', style: textTheme.headlineMedium),
+                  Text('New moment', style: textTheme.headlineMedium),
                   const SizedBox(height: 4),
                   Text(
-                    'Beri nama dulu, lalu ambil atau pilih fotonya.',
+                    'Name it first, then take or pick the photos.',
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 24),
@@ -103,8 +103,8 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
                     autofocus: true,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: const InputDecoration(
-                      labelText: 'Nama momen',
-                      hintText: 'mis. Ulang tahun ibu',
+                      labelText: 'Moment name',
+                      hintText: 'e.g. Birthday dinner',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -113,7 +113,7 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        'Momen "${momentLabel(_existing!.name, _existing!.dateKey)}" sudah ada. Media baru akan ditambahkan ke sana.',
+                        '"${momentLabel(_existing!.name, _existing!.dateKey)}" already exists. New media will be added to it.',
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
                           fontSize: 13,
@@ -121,7 +121,7 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
                       ),
                     ),
                   const SizedBox(height: 28),
-                  Text('Tag', style: textTheme.titleMedium),
+                  Text('Tags', style: textTheme.titleMedium),
                   const SizedBox(height: 12),
                   TagEditor(controller: _tags, onSubmitEmpty: _continue),
                   const SizedBox(height: 24),
@@ -132,7 +132,7 @@ class _NewMomentScreenState extends State<NewMomentScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FilledButton(
                 onPressed: _canContinue ? _continue : null,
-                child: const Text('Lanjut ke kamera'),
+                child: const Text('Continue to camera'),
               ),
             ),
           ],
@@ -155,7 +155,7 @@ class _DateField extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
         decoration: const InputDecoration(
-          labelText: 'Tanggal momen',
+          labelText: 'Moment date',
           suffixIcon: Icon(Icons.calendar_today_outlined, size: 20),
         ),
         child: Text(formatMomentDate(toDateKey(date))),

@@ -23,7 +23,7 @@ class MediaGrid extends StatelessWidget {
         final item = items[i];
         return Semantics(
           button: true,
-          label: item.type == MediaType.video ? 'Video' : 'Foto',
+          label: item.type == MediaType.video ? 'Video' : 'Photo',
           child: GestureDetector(
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(

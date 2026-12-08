@@ -1,90 +1,90 @@
-# 007 — Halaman Diary (c): Voice Note
+# 007 — Diary Page (c): Voice Note
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (kode, `flutter analyze` bersih); build & test via CI |
+| Date | 2026-12-08 |
+| Status | Done (code, `flutter analyze` clean); build & tests via CI |
 | Requirement | FR-11.2 (voice note), FR-11.5, NFR-13 |
 
-## Tujuan
-Merekam suara langsung dari halaman diary; hasilnya tampil sebagai **widget** (play/jeda, waveform, durasi) yang bisa diputar di tempat dan digeser seperti elemen lain.
+## Goal
+Record voice directly from the diary page; the result is shown as a **widget** (play/pause, waveform, duration) that can be played in place and moved like other elements.
 
-## Ruang lingkup
-**Termasuk:** rekam (maks. 10 menit), widget pemutar, penyimpanan lokal, pembersihan rekaman yang tidak dipakai, ikut terhapus/tergabung bersama momen.
+## Scope
+**Included:** recording (max. 10 minutes), player widget, local storage, cleanup of unused recordings, deleted/merged together with the moment.
 
-**Tidak termasuk:** jeda di tengah rekaman, potong/trim rekaman, transkripsi, backup (FR-09).
+**Not included:** pausing mid-recording, cutting/trimming recordings, transcription, backup (FR-09).
 
-## Fungsionalitas
+## Functionality
 
-### Merekam
-1. Halaman diary → toolbar **Suara** → sheet "Rekam suara".
-2. Ketuk tombol merah → izin mikrofon diminta (sekali) → merekam; waveform hidup + timer.
-3. Ketuk lagi → berhenti; rekaman < 0,5 detik diabaikan.
-4. Rekaman ditempel sebagai widget di tengah layar (lebar 66 %). **Batal** membuang rekaman.
-- Maksimal 10 menit, berhenti otomatis.
-- Format AAC-LC `.m4a`, mono, 44,1 kHz, 64 kbps (≈ 0,5 MB per menit).
+### Recording
+1. Diary page → **Voice** toolbar button → "Record voice" sheet.
+2. Tap the red button → microphone permission is requested (once) → recording; live waveform + timer.
+3. Tap again → stop; recordings < 0.5 seconds are ignored.
+4. The recording is pasted as a widget in the center of the screen (66 % width). **Cancel** discards the recording.
+- Maximum 10 minutes, stops automatically.
+- Format AAC-LC `.m4a`, mono, 44.1 kHz, 64 kbps (≈ 0.5 MB per minute).
 
-### Widget pemutar
-- Bentuk pil putih: tombol putar/jeda (lingkaran tinta), 48 batang waveform, durasi.
-- Saat diputar: batang yang sudah lewat berwarna tinta, durasi menghitung mundur; selesai → kembali ke awal.
-- Tombol putar bisa diketuk walau elemen sedang terpilih; area lain mengikuti gesture elemen (pilih, geser, putar, ukuran, lapisan, duplikat, hapus).
-- Player baru dibuat saat tombol putar diketuk (hemat memori).
+### Player widget
+- White pill shape: play/pause button (ink circle), 48 waveform bars, duration.
+- While playing: bars already passed turn ink-colored, the duration counts down; when finished → back to the start.
+- The play button can be tapped even while the element is selected; the rest of the area follows element gestures (select, move, rotate, size, layer, duplicate, delete).
+- The player is only created when the play button is tapped (saves memory).
 
-### Siklus hidup file
-- Rekaman dipindah dari folder sementara ke `media/` dan dicatat di tabel `voice_notes`.
-- Elemen voice yang dihapus tetap bisa di-**urungkan** selama editor terbuka; saat editor ditutup, rekaman yang tidak dipakai lagi dihapus (file + baris DB).
-- Hapus momen → rekaman ikut terhapus. Gabung momen → rekaman pindah ke momen tujuan.
+### File lifecycle
+- The recording is moved from the temporary folder to `media/` and recorded in the `voice_notes` table.
+- A deleted voice element can still be **undone** while the editor is open; when the editor is closed, recordings that are no longer used are deleted (file + DB row).
+- Delete moment → its recordings are deleted too. Merge moments → recordings move to the target moment.
 
-### Gabung momen + halaman diary
-Sebelumnya halaman diary momen asal hilang saat digabung. Sekarang elemen halaman asal **ditambahkan di bawah** halaman momen tujuan (`mergeNotesJson`).
+### Merging moments + diary page
+Previously the source moment's diary page was lost when merging. Now the source page's elements are **added below** the target moment's page (`mergeNotesJson`).
 
-## Desain teknis
+## Technical design
 
 ### Data
-| Tempat | Perubahan |
+| Place | Change |
 |---|---|
-| SQLite **v3** | Tabel `voice_notes (id, moment_id → moments ON DELETE CASCADE, path, duration_ms, waveform JSON, created_at)` + index `moment_id` |
-| `PageElement` | Tipe `voice`: `voiceId`, `aspect` (0,2) |
-| `VoiceNote` (model) | id, momentId, path, duration, waveform (48 nilai 0..1, dibulatkan 2 desimal) |
+| SQLite **v3** | Table `voice_notes (id, moment_id → moments ON DELETE CASCADE, path, duration_ms, waveform JSON, created_at)` + `moment_id` index |
+| `PageElement` | Type `voice`: `voiceId`, `aspect` (0.2) |
+| `VoiceNote` (model) | id, momentId, path, duration, waveform (48 values 0..1, rounded to 2 decimals) |
 
-Contoh elemen:
+Example element:
 ```json
 {"type":"voice","voiceId":3,"aspect":0.2,"x":0.5,"y":1.4,"w":0.66,"rot":0}
 ```
 
 ### Waveform
-Amplitudo (dBFS) dibaca tiap 100 ms selama merekam → dinormalisasi `(dB + 50) / 50` ke 0..1 → diringkas menjadi 48 batang (nilai maksimum per kelompok).
+Amplitude (dBFS) is read every 100 ms while recording → normalized `(dB + 50) / 50` to 0..1 → summarized into 48 bars (maximum value per group).
 
-### Dependensi
-| Paket | Fungsi | Catatan |
+### Dependencies
+| Package | Function | Notes |
 |---|---|---|
-| `record` ^7.2.0 (baru) | Merekam audio | Native MediaRecorder; mendeklarasikan izin `RECORD_AUDIO` |
-| `video_player` (sudah ada) | Memutar `.m4a` | Tidak menambah paket audio terpisah (NFR-11) |
+| `record` ^7.2.0 (new) | Records audio | Native MediaRecorder; declares the `RECORD_AUDIO` permission |
+| `video_player` (already present) | Plays `.m4a` | Does not add a separate audio package (NFR-11) |
 
-### File
-| File | Isi |
+### Files
+| File | Contents |
 |---|---|
-| `lib/features/diary/voice_note.dart` | `VoiceNoteView`, `WaveformPainter`, sheet rekam, `formatDuration` |
-| `lib/features/diary/diary_page_screen.dart` | Tombol Suara, `_addVoice`, pembersihan saat ditutup |
-| `lib/features/diary/page_elements.dart`, `page_model.dart` | Render & tipe `voice` |
-| `lib/data/database.dart` | Skema v3 + migrasi |
-| `lib/data/repository.dart` | `addVoiceNote`, `voiceNotesOfMoment`, `deleteUnusedVoiceNotes`, hapus/gabung momen, `mergeNotesJson` |
+| `lib/features/diary/voice_note.dart` | `VoiceNoteView`, `WaveformPainter`, record sheet, `formatDuration` |
+| `lib/features/diary/diary_page_screen.dart` | Voice button, `_addVoice`, cleanup on close |
+| `lib/features/diary/page_elements.dart`, `page_model.dart` | Rendering & `voice` type |
+| `lib/data/database.dart` | Schema v3 + migration |
+| `lib/data/repository.dart` | `addVoiceNote`, `voiceNotesOfMoment`, `deleteUnusedVoiceNotes`, delete/merge moment, `mergeNotesJson` |
 | `lib/data/models.dart` | `VoiceNote` |
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Putar dengan `video_player` | Sudah ada di app; tidak menambah ukuran |
-| AAC 64 kbps mono | Jelas untuk suara, file kecil |
-| Hapus rekaman tak terpakai saat editor ditutup | Undo tetap bisa mengembalikan rekaman selama editor terbuka |
-| Gabung halaman diary saat merge | Tidak ada konten pengguna yang hilang diam-diam |
+| Play with `video_player` | Already in the app; adds no size |
+| AAC 64 kbps mono | Clear for voice, small files |
+| Delete unused recordings when the editor closes | Undo can still restore recordings while the editor is open |
+| Merge diary pages when merging moments | No user content is silently lost |
 
-## Cara verifikasi
-- CI: `test/page_model_test.dart` (round-trip voice), `test/merge_notes_test.dart`.
+## How to verify
+- CI: `test/page_model_test.dart` (voice round-trip), `test/merge_notes_test.dart`.
 - Manual:
-  1. Halaman diary → Suara → izinkan mikrofon → rekam 5 detik → berhenti → widget muncul.
-  2. Ketuk putar → waveform berjalan, durasi mundur; ketuk jeda.
-  3. Pilih widget → geser & perbesar → tombol putar tetap bisa diketuk.
-  4. Hapus widget → Urungkan → kembali dan bisa diputar.
-  5. Hapus widget → tutup editor → buka lagi → tidak ada; file terhapus.
-  6. Gabungkan dua momen yang sama-sama punya halaman → elemen keduanya ada, yang kedua di bawah.
+  1. Diary page → Voice → allow microphone → record 5 seconds → stop → the widget appears.
+  2. Tap play → the waveform moves, duration counts down; tap pause.
+  3. Select the widget → drag & enlarge → the play button can still be tapped.
+  4. Delete the widget → Undo → it is back and can be played.
+  5. Delete the widget → close the editor → open again → it is gone; the file is deleted.
+  6. Merge two moments that both have a page → elements from both are present, the second one below.

@@ -5,10 +5,10 @@ String toDateKey(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
 
 DateTime fromDateKey(String key) => DateTime.parse(key);
 
-/// "12 Des 2026"
+/// "12 Dec 2026"
 String formatMomentDate(String dateKey) =>
-    DateFormat('d MMM yyyy', 'id').format(fromDateKey(dateKey));
+    DateFormat('d MMM yyyy', 'en').format(fromDateKey(dateKey));
 
-/// "Liburan Bali — 12 Des 2026"
+/// "Bali Trip — 12 Dec 2026"
 String momentLabel(String name, String dateKey) =>
     '$name — ${formatMomentDate(dateKey)}';

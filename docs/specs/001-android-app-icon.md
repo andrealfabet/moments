@@ -1,41 +1,41 @@
-# 001 — Ikon Aplikasi & Splash Android
+# 001 — Android App Icon & Splash
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (kode); verifikasi build tertunda — executable engine Flutter diblokir endpoint security |
-| Requirement | Bagian 11.1 (Aset Brand & Ikon), Decision Log: logo final Buku 1 |
+| Date | 2026-12-08 |
+| Status | Done (code); build verification pending — Flutter engine executables blocked by endpoint security |
+| Requirement | Section 11.1 (Brand & Icon Assets), Decision Log: final logo Book 1 |
 
-## Tujuan
-Memasang logo final **"Buku 1 — diary dengan pita"** sebagai ikon launcher dan splash screen Android.
+## Goal
+Install the final logo **"Book 1 — diary with a ribbon"** as the Android launcher icon and splash screen.
 
-## Ruang lingkup
-- Termasuk: adaptive icon (background, foreground, monochrome), splash Android 8–11 dan 12+.
-- Tidak termasuk: ikon Play Store 512 px, feature graphic, ikon notifikasi, ikon iOS (task terpisah).
+## Scope
+- Included: adaptive icon (background, foreground, monochrome), splash for Android 8–11 and 12+.
+- Not included: 512 px Play Store icon, feature graphic, notification icon, iOS icon (separate task).
 
-## Desain teknis
-| File | Isi |
+## Technical design
+| File | Contents |
 |---|---|
-| `res/mipmap-anydpi/ic_launcher.xml` | `<adaptive-icon>` dengan background, foreground, monochrome |
+| `res/mipmap-anydpi/ic_launcher.xml` | `<adaptive-icon>` with background, foreground, monochrome |
 | `res/values/colors.xml` | `ic_launcher_background` & `ink` = `#141414`, `paper` = `#FAFAF8` |
-| `res/drawable/ic_launcher_foreground.xml` | Vector 108dp: tumpukan halaman, pita merah `#FF4D2E`, sampul `#F3F2EE`, punggung buku, huruf m |
-| `res/drawable/ic_launcher_monochrome.xml` | Versi garis satu warna untuk themed icon Android 13+ |
-| `res/drawable(-v21)/launch_background.xml` | Splash Android 8–11: latar tinta + foreground di tengah |
-| `res/values(-night)-v31/styles.xml` | Splash Android 12+: `windowSplashScreenBackground` + `windowSplashScreenAnimatedIcon` |
+| `res/drawable/ic_launcher_foreground.xml` | 108dp vector: stack of pages, red ribbon `#FF4D2E`, cover `#F3F2EE`, book spine, letter m |
+| `res/drawable/ic_launcher_monochrome.xml` | Single-color line version for the Android 13+ themed icon |
+| `res/drawable(-v21)/launch_background.xml` | Android 8–11 splash: ink background + centered foreground |
+| `res/values(-night)-v31/styles.xml` | Android 12+ splash: `windowSplashScreenBackground` + `windowSplashScreenAnimatedIcon` |
 
-- Koordinat logo dirancang di kanvas 0–100, lalu diskalakan `0.72` dan digeser (`translateX 15.19`, `translateY 18`) agar seluruh logo masuk **zona aman 66dp** di kanvas 108dp — tidak terpotong oleh mask lingkaran/squircle launcher.
-- Folder `mipmap-*dpi` (PNG bawaan Flutter) dihapus karena minSdk 26 memakai adaptive icon.
+- Logo coordinates were designed on a 0–100 canvas, then scaled by `0.72` and shifted (`translateX 15.19`, `translateY 18`) so the whole logo fits in the **66dp safe zone** of the 108dp canvas — not clipped by the launcher's circle/squircle mask.
+- The `mipmap-*dpi` folders (Flutter's default PNGs) were removed because minSdk 26 uses the adaptive icon.
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Full vector, tanpa PNG | Tajam di semua densitas, ukuran file < 3 KB |
-| Latar ikon tinta (gelap) | Kontras tinggi; pita merah paling menonjol di latar gelap |
-| Monochrome berupa garis | Sistem themed icon hanya memakai alpha; sampul terisi akan menyembunyikan huruf m |
+| Full vector, no PNG | Sharp at every density, file size < 3 KB |
+| Ink (dark) icon background | High contrast; the red ribbon stands out most on a dark background |
+| Monochrome as lines | The themed icon system only uses alpha; a filled cover would hide the letter m |
 
-## Cara verifikasi
-- `flutter build apk --debug` sukses.
-- Pasang di HP/emulator: ikon tampil di launcher (bentuk lingkaran/squircle), themed icon aktif saat "Themed icons" dinyalakan (Android 13+), splash berlatar gelap dengan logo.
+## How to verify
+- `flutter build apk --debug` succeeds.
+- Install on a phone/emulator: the icon shows in the launcher (circle/squircle shape), the themed icon is active when "Themed icons" is turned on (Android 13+), the splash has a dark background with the logo.
 
-## Catatan / lanjutan
-- Ikon Play Store 512 × 512 dan ikon iOS butuh PNG → dibuat saat persiapan rilis.
+## Notes / follow-up
+- The 512 × 512 Play Store icon and the iOS icon need PNGs → made during release preparation.

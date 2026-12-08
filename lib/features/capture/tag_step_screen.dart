@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/text.dart';
 import '../../data/repository.dart';
 import '../../widgets/tag_editor.dart';
 import 'capture_flow.dart';
@@ -68,13 +69,13 @@ class _TagStepScreenState extends State<TagStepScreen> {
       if (!mounted) return;
       finishCaptureFlow(
         context,
-        message: '${widget.itemCount} item ditambahkan',
+        message: '${itemCount(widget.itemCount)} added',
       );
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan. Coba lagi.')),
+        const SnackBar(content: Text('Could not save. Please try again.')),
       );
     }
   }
@@ -83,8 +84,8 @@ class _TagStepScreenState extends State<TagStepScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final subtitle = widget.targetLabel == null
-        ? 'Untuk ${widget.itemCount} item. Huruf kecil, angka, dan tanda hubung.'
-        : 'Untuk ${widget.itemCount} item baru di ${widget.targetLabel}.';
+        ? 'For ${itemCount(widget.itemCount)}. Lowercase letters, numbers and dashes.'
+        : 'For ${itemCount(widget.itemCount)} new in ${widget.targetLabel}.';
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -96,7 +97,7 @@ class _TagStepScreenState extends State<TagStepScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
                   Text(
-                    'Tag',
+                    'Tags',
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 4),
@@ -119,9 +120,7 @@ class _TagStepScreenState extends State<TagStepScreen> {
               child: FilledButton(
                 onPressed: _tags.hasAny && !_saving ? _continue : null,
                 child: Text(
-                  _isDirectSave
-                      ? (_saving ? 'Menyimpan…' : 'Simpan')
-                      : 'Lanjut',
+                  _isDirectSave ? (_saving ? 'Saving…' : 'Save') : 'Next',
                 ),
               ),
             ),

@@ -1,216 +1,216 @@
 # Tech Stack — moments
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Terakhir diupdate | 2026-12-08 |
-| Dokumen terkait | [REQUIREMENTS.md](../REQUIREMENTS.md), [docs/specs/](specs/) |
+| Last updated | 2026-12-08 |
+| Related documents | [REQUIREMENTS.md](../REQUIREMENTS.md), [docs/specs/](specs/) |
 
-Dokumen ini menjelaskan teknologi yang dipakai, alasannya, dan aturan teknis proyek. Setiap kali ada dependensi atau tool baru, dokumen ini diperbarui.
+This document describes the technologies used, the reasons for them, and the project's technical rules. Whenever there is a new dependency or tool, this document is updated.
 
 ---
 
-## 1. Ringkasan
+## 1. Summary
 
-| Lapisan | Pilihan |
+| Layer | Choice |
 |---|---|
-| Framework | **Flutter 3.50.2** (channel stable) |
-| Bahasa | **Dart 3.14.2** |
-| Platform | **Android** (rilis pertama), **iOS** (disiapkan, menyusul) |
-| UI kit | `material_ui` (Material 3, dipisah dari SDK sejak Flutter 3.47) dengan tema custom |
-| Database lokal | **SQLite** via `sqflite` (SQL langsung, tanpa code generation) |
-| Penyimpanan file | Direktori privat aplikasi (`path_provider`) |
-| State management | `ChangeNotifier` / `ValueNotifier` bawaan Flutter + `ListenableBuilder` — tanpa library tambahan |
-| Navigasi | `Navigator` bawaan (imperatif, `MaterialPageRoute`) |
-| Font | Space Grotesk (judul, dibundel, variable 134 KB) + font sistem (Roboto) untuk teks isi |
-| Ikon aplikasi | Adaptive icon **full vector** (VectorDrawable), tanpa PNG |
+| Framework | **Flutter 3.50.2** (stable channel) |
+| Language | **Dart 3.14.2** |
+| Platform | **Android** (first release), **iOS** (prepared, to follow) |
+| UI kit | `material_ui` (Material 3, split out of the SDK since Flutter 3.47) with a custom theme |
+| Local database | **SQLite** via `sqflite` (plain SQL, no code generation) |
+| File storage | App private directory (`path_provider`) |
+| State management | Flutter's built-in `ChangeNotifier` / `ValueNotifier` + `ListenableBuilder` — no extra library |
+| Navigation | Built-in `Navigator` (imperative, `MaterialPageRoute`) |
+| Font | Space Grotesk (headings, bundled, variable 134 KB) + system font (Roboto) for body text |
+| App icon | **Full vector** adaptive icon (VectorDrawable), no PNG |
 
-**Prinsip pemilihan:** ringan (NFR-11 s.d. 14), offline-first, dependensi seminimal mungkin, tidak ada SDK analytics/iklan/tracking.
+**Selection principles:** lightweight (NFR-11 to 14), offline-first, as few dependencies as possible, no analytics/ads/tracking SDKs.
 
 ---
 
-## 2. Lingkungan Pengembangan
+## 2. Development Environment
 
-| Tool | Versi / Lokasi |
+| Tool | Version / Location |
 |---|---|
-| Flutter SDK | 3.50.2 di `%USERPROFILE%\dev\flutter` (ada di PATH user) |
-| Dart | 3.14.2 (bawaan Flutter) |
-| Java (JDK) | 21 LTS (Gradle memakai target JVM 17) |
+| Flutter SDK | 3.50.2 in `%USERPROFILE%\dev\flutter` (on the user PATH) |
+| Dart | 3.14.2 (bundled with Flutter) |
+| Java (JDK) | 21 LTS (Gradle uses JVM target 17) |
 | Android SDK | `%LOCALAPPDATA%\Android\Sdk` (env `ANDROID_HOME`), platform android-36.1, build-tools 37.0.0 |
-| Gradle | Wrapper bawaan proyek (Kotlin DSL, `build.gradle.kts`) |
-| OS dev | Windows 11 |
+| Gradle | Project's own wrapper (Kotlin DSL, `build.gradle.kts`) |
+| Dev OS | Windows 11 |
 
-### Setup dari nol
+### Setup from scratch
 ```bash
 git clone <repo> moments && cd moments
 flutter pub get
-flutter run            # ke HP Android/emulator yang terhubung
+flutter run            # to a connected Android phone/emulator
 ```
 
-### Perintah harian
-| Tujuan | Perintah |
+### Daily commands
+| Purpose | Command |
 |---|---|
-| Analisis statis | `flutter analyze` |
-| Unit/widget test | `flutter test` |
+| Static analysis | `flutter analyze` |
+| Unit/widget tests | `flutter test` |
 | Build debug APK | `flutter build apk --debug` |
-| Build rilis (Play Store) | `flutter build appbundle --release` |
-| Cek ukuran | `flutter build apk --release --analyze-size --target-platform android-arm64` |
+| Release build (Play Store) | `flutter build appbundle --release` |
+| Check size | `flutter build apk --release --analyze-size --target-platform android-arm64` |
 
 ---
 
-## 3. Dependensi
+## 3. Dependencies
 
-### 3.1 Dipakai sekarang
-| Paket | Versi | Fungsi | Alasan dipilih |
+### 3.1 In use now
+| Package | Version | Function | Why chosen |
 |---|---|---|---|
-| `material_ui` | ^1.1.0 (lock 1.13.0) | Komponen Material 3 | Bawaan resmi Flutter |
-| `camera` | ^0.12.2 | Preview kamera, ambil foto, rekam video | Plugin resmi; kontrol penuh untuk capture berulang dalam satu layar (FR-01) |
-| `image_picker` | ^1.2.4 | Pilih banyak foto/video dari galeri | Plugin resmi; di Android memakai **Photo Picker** sistem → tidak perlu izin penyimpanan |
-| `sqflite` | ^2.4.6 | Database SQLite | Ringan, matang, tanpa build_runner |
-| `path_provider` | ^2.1.6 | Lokasi direktori dokumen aplikasi | Plugin resmi |
-| `path` | ^1.9.1 | Utilitas path file | Paket Dart resmi |
-| `video_player` | ^2.14.1 | Memutar video di viewer | Plugin resmi; hanya diinisialisasi saat video dibuka |
-| `intl` | ^0.20.3 | Format tanggal Bahasa Indonesia | Paket Dart resmi |
-| `record` | ^7.2.0 | Merekam voice note (AAC `.m4a`) | Native MediaRecorder, ringan; pemutaran memakai `video_player` yang sudah ada |
-| `gal` | ^3.0.1 | Simpan ekspor halaman ke galeri | MediaStore; tanpa izin di Android 11+ |
-| `share_plus` | ^13.3.1 | Bagikan ekspor halaman lewat share sheet | Plugin komunitas Flutter yang paling umum |
+| `material_ui` | ^1.1.0 (lock 1.13.0) | Material 3 components | Official Flutter package |
+| `camera` | ^0.12.2 | Camera preview, take photos, record video | Official plugin; full control for repeated capture on one screen (FR-01) |
+| `image_picker` | ^1.2.4 | Pick multiple photos/videos from the gallery | Official plugin; on Android uses the system **Photo Picker** → no storage permission needed |
+| `sqflite` | ^2.4.6 | SQLite database | Lightweight, mature, no build_runner |
+| `path_provider` | ^2.1.6 | App documents directory location | Official plugin |
+| `path` | ^1.9.1 | File path utilities | Official Dart package |
+| `video_player` | ^2.14.1 | Play videos in the viewer | Official plugin; only initialized when a video is opened |
+| `intl` | ^0.20.3 | Date formatting, English locale | Official Dart package |
+| `record` | ^7.2.0 | Record voice notes (AAC `.m4a`) | Native MediaRecorder, lightweight; playback uses the existing `video_player` |
+| `gal` | ^3.0.1 | Save page exports to the gallery | MediaStore; no permission on Android 11+ |
+| `share_plus` | ^13.3.1 | Share page exports via the share sheet | The most common Flutter community plugin |
 
 Dev: `flutter_test`, `flutter_lints` ^6.0.0.
 
-### 3.2 Direncanakan (fase berikutnya)
-| Paket (kandidat) | Untuk | Requirement |
+### 3.2 Planned (next phases)
+| Package (candidate) | For | Requirement |
 |---|---|---|
-| `file_picker` | Lampiran file selain foto/video (PDF, dokumen) | FR-01 |
-| `perfect_freehand` | Coretan tangan halus | FR-11.2 |
-| `flutter_quill` / `appflowy_editor` | Rich text di dalam kotak teks halaman | FR-11.2 |
-| ML Kit Subject Segmentation / TFLite | Sticker cutout otomatis | FR-11.4 |
+| `file_picker` | File attachments other than photos/videos (PDF, documents) | FR-01 |
+| `perfect_freehand` | Smooth freehand doodles | FR-11.2 |
+| `flutter_quill` / `appflowy_editor` | Rich text inside page text boxes | FR-11.2 |
+| ML Kit Subject Segmentation / TFLite | Automatic cutout stickers | FR-11.4 |
 | `google_sign_in` + `googleapis` (Drive) | Backup & restore | FR-09 |
-| `flutter_secure_storage` | Simpan token backup | NFR-03 |
+| `flutter_secure_storage` | Store backup tokens | NFR-03 |
 
-Setiap paket baru wajib dievaluasi dampaknya ke ukuran APK sebelum ditambahkan.
+Every new package must be evaluated for its impact on APK size before it is added.
 
 ---
 
-## 4. Arsitektur
+## 4. Architecture
 
 ```
 lib/
 ├── main.dart              # entry point
-├── app.dart               # MaterialApp + tema
-├── theme.dart             # warna, tipografi (light & dark)
-├── core/                  # utilitas murni (tanpa Flutter UI): normalisasi tag, format tanggal
-├── data/                  # database, model, repository, penyimpanan file
-├── features/              # layar per fitur (home, capture, moment, tag, media)
-└── widgets/               # komponen UI yang dipakai ulang (logo, thumbnail)
+├── app.dart               # MaterialApp + theme
+├── theme.dart             # colors, typography (light & dark)
+├── core/                  # pure utilities (no Flutter UI): tag normalization, date formatting
+├── data/                  # database, models, repository, file storage
+├── features/              # screens per feature (home, capture, moment, tag, media)
+└── widgets/               # reusable UI components (logo, thumbnail)
 ```
 
-### 4.1 Lapisan
-| Lapisan | Tanggung jawab | Aturan |
+### 4.1 Layers
+| Layer | Responsibility | Rules |
 |---|---|---|
-| `core/` | Logika murni, mudah di-unit-test | Tidak import Flutter UI |
-| `data/` | SQLite, file media, model | Satu `MomentsRepository` sebagai pintu akses data; UI tidak menulis SQL |
-| `features/` | Layar & interaksi | Membaca data lewat repository; refresh lewat `repository.revision` (`ValueNotifier<int>`) |
-| `widgets/` | Komponen visual | Stateless sebisa mungkin |
+| `core/` | Pure logic, easy to unit test | Does not import Flutter UI |
+| `data/` | SQLite, media files, models | A single `MomentsRepository` as the data access gateway; the UI does not write SQL |
+| `features/` | Screens & interaction | Reads data through the repository; refreshes via `repository.revision` (`ValueNotifier<int>`) |
+| `widgets/` | Visual components | Stateless where possible |
 
-### 4.2 Alur data
-1. UI memanggil method repository (mis. `commitDraft`).
-2. Repository menjalankan transaksi SQLite + operasi file.
-3. Repository menaikkan `revision` → layar yang mendengarkan memuat ulang datanya.
+### 4.2 Data flow
+1. The UI calls a repository method (e.g. `commitDraft`).
+2. The repository runs a SQLite transaction + file operations.
+3. The repository increments `revision` → listening screens reload their data.
 
 ---
 
-## 5. Penyimpanan Data
+## 5. Data Storage
 
-### 5.1 File
+### 5.1 Files
 ```
 <app documents>/
-├── moments.db            # database SQLite
-├── stickers/             # PNG sticker buatan sendiri (cutout)
-└── media/                # semua foto, video, file (nama unik berbasis timestamp)
+├── moments.db            # SQLite database
+├── stickers/             # self-made sticker PNGs (cutout)
+└── media/                # all photos, videos, files (unique timestamp-based names)
 ```
-- File dari kamera **dipindah** (bukan disalin) ke `media/` segera setelah diambil → draft aman bila app tertutup.
-- File dari galeri **disalin** ke `media/` agar tetap ada walau file asli dihapus.
+- Camera files are **moved** (not copied) to `media/` immediately after capture → the draft is safe if the app is closed.
+- Gallery files are **copied** to `media/` so they remain even if the original file is deleted.
 
-### 5.2 Skema database (v1)
-| Tabel | Kolom penting | Catatan |
+### 5.2 Database schema (v1)
+| Table | Key columns | Notes |
 |---|---|---|
-| `moments` | id, name, name_key, moment_date (yyyy-MM-dd), notes (JSON halaman diary, lihat spec 005), cover_media_id, created_at, updated_at | `UNIQUE(name_key, moment_date)`; `name_key` = nama lowercase + trim |
-| `media` | id, moment_id (NULL saat draft), type (photo/video/file), path, original_name, captured_at, created_at, is_draft, sort_order | Index pada `moment_id`, `is_draft` |
-| `tags` | id, name (UNIQUE) | Nama sudah dinormalisasi (`a-z0-9-`) |
-| `media_tags` | media_id, tag_id | PK gabungan, `ON DELETE CASCADE` |
-| `stickers` (v2) | id, path, created_at | Sticker buatan sendiri (PNG di `stickers/`), spec 006 |
-| `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Rekaman suara halaman diary (`.m4a` di `media/`), spec 007 |
+| `moments` | id, name, name_key, moment_date (yyyy-MM-dd), notes (diary page JSON, see spec 005), cover_media_id, created_at, updated_at | `UNIQUE(name_key, moment_date)`; `name_key` = lowercased + trimmed name |
+| `media` | id, moment_id (NULL while a draft), type (photo/video/file), path, original_name, captured_at, created_at, is_draft, sort_order | Indexes on `moment_id`, `is_draft` |
+| `tags` | id, name (UNIQUE) | Name already normalized (`a-z0-9-`) |
+| `media_tags` | media_id, tag_id | Composite PK, `ON DELETE CASCADE` |
+| `stickers` (v2) | id, path, created_at | Self-made stickers (PNG in `stickers/`), spec 006 |
+| `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Diary page voice recordings (`.m4a` in `media/`), spec 007 |
 
-Foreign key aktif (`PRAGMA foreign_keys = ON`). Perubahan skema memakai `onUpgrade` dengan nomor versi.
+Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade` with a version number.
 
 ---
 
 ## 6. Android
 
-| Pengaturan | Nilai | Alasan |
+| Setting | Value | Reason |
 |---|---|---|
-| `applicationId` | `com.momentsdiary.moments` | Sementara; ganti sebelum rilis Play Store |
-| `minSdk` | **26** (Android 8.0) | Ikon adaptive full vector tanpa PNG; menjangkau >95% perangkat aktif |
-| `targetSdk` / `compileSdk` | Default Flutter | Mengikuti SDK terbaru |
-| Release | `isMinifyEnabled = true`, `isShrinkResources = true` | Ukuran APK kecil (NFR-11) |
-| Distribusi | App Bundle (`.aab`) → split per ABI otomatis oleh Play Store | Unduhan kecil |
+| `applicationId` | `com.momentsdiary.moments` | Temporary; change before the Play Store release |
+| `minSdk` | **26** (Android 8.0) | Full vector adaptive icon without PNG; reaches >95% of active devices |
+| `targetSdk` / `compileSdk` | Flutter default | Follows the latest SDK |
+| Release | `isMinifyEnabled = true`, `isShrinkResources = true` | Small APK size (NFR-11) |
+| Distribution | App Bundle (`.aab`) → split per ABI automatically by the Play Store | Small download |
 
-### 6.1 Izin
-| Izin | Sumber | Kapan diminta |
+### 6.1 Permissions
+| Permission | Source | When requested |
 |---|---|---|
-| `CAMERA` | plugin `camera` | Saat membuka layar capture |
-| `RECORD_AUDIO` | plugin `camera`, `record` | Saat merekam video atau voice note |
-| Akses galeri (baca) | Tidak perlu (Photo Picker) | — |
-| `WRITE_EXTERNAL_STORAGE` (maxSdk 29) | app manifest, untuk `gal` | Simpan ekspor di Android 8–10 saja |
-| `INTERNET` | **Tidak ada di build rilis** | Ditambahkan nanti hanya untuk backup (FR-09) |
+| `CAMERA` | `camera` plugin | When opening the capture screen |
+| `RECORD_AUDIO` | `camera`, `record` plugins | When recording video or a voice note |
+| Gallery access (read) | Not needed (Photo Picker) | — |
+| `WRITE_EXTERNAL_STORAGE` (maxSdk 29) | app manifest, for `gal` | Saving exports on Android 8–10 only |
+| `INTERNET` | **Not in the release build** | Added later only for backup (FR-09) |
 
-### 6.2 Ikon & splash
-- `mipmap-anydpi/ic_launcher.xml` → adaptive icon: background warna tinta, foreground vector, monochrome (themed icon Android 13+).
-- Splash Android 8–11: `launch_background.xml`; Android 12+: `values-v31/styles.xml` (SplashScreen API).
+### 6.2 Icon & splash
+- `mipmap-anydpi/ic_launcher.xml` → adaptive icon: ink-colored background, vector foreground, monochrome (themed icon Android 13+).
+- Android 8–11 splash: `launch_background.xml`; Android 12+: `values-v31/styles.xml` (SplashScreen API).
 
 ---
 
-## 7. iOS (disiapkan, belum dikerjakan)
-- Folder `ios/` sudah ada dari scaffold.
-- Belum: AppIcon 1024 (default/dark/tinted), teks izin di `Info.plist` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription`), OAuth client iOS untuk backup.
+## 7. iOS (prepared, not yet worked on)
+- The `ios/` folder already exists from the scaffold.
+- Not yet: AppIcon 1024 (default/dark/tinted), permission texts in `Info.plist` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription`), iOS OAuth client for backup.
 
 ---
 
-## 8. Desain & Tema
+## 8. Design & Theme
 | Token | Light | Dark |
 |---|---|---|
-| Latar | `#FAFAF8` | `#121212` |
-| Permukaan (kartu) | `#FFFFFF` | `#1C1B1A` |
-| Teks utama (tinta) | `#141414` | `#F3F2EE` |
-| Teks sekunder | `#6B6862` | `#A19D95` |
-| Garis | `#E7E5E0` | `#2C2A27` |
-| Aksen (merah rekam) | `#FF4D2E` | `#FF4D2E` |
+| Background | `#FAFAF8` | `#121212` |
+| Surface (card) | `#FFFFFF` | `#1C1B1A` |
+| Primary text (ink) | `#141414` | `#F3F2EE` |
+| Secondary text | `#6B6862` | `#A19D95` |
+| Line | `#E7E5E0` | `#2C2A27` |
+| Accent (record red) | `#FF4D2E` | `#FF4D2E` |
 
-Tipografi: Space Grotesk untuk judul (display/headline/title), font sistem untuk teks isi. Tanpa gradient, glassmorphism, emoji sebagai ikon (lihat REQUIREMENTS bagian 8).
+Typography: Space Grotesk for headings (display/headline/title), system font for body text. No gradients, glassmorphism, or emoji as icons (see REQUIREMENTS section 8).
 
 ---
 
-## 9. Performa (anggaran)
-| Metrik | Target | Cara |
+## 9. Performance (budget)
+| Metric | Target | How |
 |---|---|---|
-| Unduhan Play Store | < 25 MB | Minify + shrink, App Bundle, dependensi minimal |
-| Cold start | < 2 detik | Tidak ada inisialisasi berat di `main()`; DB dibuka lazy |
-| Memori saat browsing | < 200 MB | `Image.file(cacheWidth: …)` — decode sesuai ukuran tampil |
+| Play Store download | < 25 MB | Minify + shrink, App Bundle, minimal dependencies |
+| Cold start | < 2 seconds | No heavy initialization in `main()`; DB opened lazily |
+| Memory while browsing | < 200 MB | `Image.file(cacheWidth: …)` — decode at display size |
 | Scroll | 60 fps | `ListView.builder` / `GridView.builder` (lazy) |
-| Video | — | Thumbnail video berupa placeholder; player hanya dibuat saat dibuka |
+| Video | — | Video thumbnails are placeholders; the player is only created when opened |
 
 ---
 
-## 10. Kualitas & Konvensi
+## 10. Quality & Conventions
 - **Lint:** `flutter_lints` (analysis_options.yaml).
-- **Test:** unit test untuk `core/` (mis. normalisasi tag) dan logika repository.
-- **Bahasa:** kode & identifier dalam bahasa Inggris; teks UI dalam Bahasa Indonesia.
-- **Git:** satu commit per task, pesan commit hanya berisi perubahan, tidak di-push oleh agent; `.env.local` tidak pernah di-commit.
-- **Tech spec:** setiap task punya dokumen di `docs/specs/NNN-nama-task.md`.
+- **Tests:** unit tests for `core/` (e.g. tag normalization) and repository logic.
+- **Language:** code & identifiers in English; UI text in English.
+- **Git:** one commit per task, commit messages describe only the changes, not pushed by the agent; `.env.local` is never committed.
+- **Tech spec:** every task has a document at `docs/specs/NNN-task-name.md`.
 
 ---
 
-## 11. Kendala Lingkungan (diketahui)
-- **Endpoint security (Symantec/Broadcom) memblokir executable engine Flutter** di `%USERPROFILE%\dev\flutter\bin\cache\artifacts\engine\windows-x64\` (`impellerc.exe`, `gen_snapshot.exe`, `font-subset.exe`, `flutter_tester.exe`) → `flutter build` dan `flutter test` gagal dengan "Access is denied". `flutter analyze` tetap jalan.
-- Solusi:
-  - **Sekarang:** build, test, dan APK dibuat di GitHub Actions (`.github/workflows/android.yml`, spec [003](specs/003-ci-android-build.md)).
-  - **Permanen:** minta IT menambahkan folder Flutter SDK ke allowlist endpoint security agar bisa build & `flutter run` lokal.
+## 11. Environment Constraints (known)
+- **Endpoint security (Symantec/Broadcom) blocks the Flutter engine executables** in `%USERPROFILE%\dev\flutter\bin\cache\artifacts\engine\windows-x64\` (`impellerc.exe`, `gen_snapshot.exe`, `font-subset.exe`, `flutter_tester.exe`) → `flutter build` and `flutter test` fail with "Access is denied". `flutter analyze` still works.
+- Solution:
+  - **Now:** builds, tests, and APKs are produced on GitHub Actions (`.github/workflows/android.yml`, spec [003](specs/003-ci-android-build.md)).
+  - **Permanent:** ask IT to add the Flutter SDK folder to the endpoint security allowlist so builds & `flutter run` can work locally.

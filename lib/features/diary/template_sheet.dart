@@ -61,8 +61,8 @@ class _TemplateSheetState extends State<_TemplateSheet> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
             child: Text(
               widget.pageHasContent
-                  ? 'Geser untuk melihat. Template ditambahkan di bawah isi halaman.'
-                  : 'Geser untuk melihat, ketuk untuk memakai.',
+                  ? 'Swipe to browse. The template is added below the page content.'
+                  : 'Swipe to browse, tap to use.',
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
           ),
@@ -102,7 +102,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: FilledButton(
               onPressed: () => Navigator.pop(context, current),
-              child: const Text('Pakai template ini'),
+              child: const Text('Use this template'),
             ),
           ),
         ],

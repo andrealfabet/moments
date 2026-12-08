@@ -1,34 +1,34 @@
-# 000 — Scaffold Proyek Flutter
+# 000 — Flutter Project Scaffold
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai |
-| Requirement | Bagian 11 (Platform & Teknologi), NFR-11 |
+| Date | 2026-12-08 |
+| Status | Done |
+| Requirement | Section 11 (Platform & Technology), NFR-11 |
 
-## Tujuan
-Menyiapkan proyek Flutter untuk Android (utama) dan iOS (disiapkan), dengan konfigurasi build yang ringan.
+## Goal
+Set up the Flutter project for Android (primary) and iOS (prepared), with a lightweight build configuration.
 
-## Ruang lingkup
-- Termasuk: `flutter create`, dependensi dasar, konfigurasi Gradle, font, git.
-- Tidak termasuk: fitur aplikasi.
+## Scope
+- Included: `flutter create`, base dependencies, Gradle configuration, font, git.
+- Not included: app features.
 
-## Desain teknis
-- Perintah: `flutter create --org com.momentsdiary --project-name moments --platforms android,ios --empty .`
-- Dependensi ditambahkan: `camera`, `image_picker`, `sqflite`, `path_provider`, `path`, `video_player`, `intl` (rincian di [TECH_STACK.md](../TECH_STACK.md)).
+## Technical design
+- Command: `flutter create --org com.momentsdiary --project-name moments --platforms android,ios --empty .`
+- Dependencies added: `camera`, `image_picker`, `sqflite`, `path_provider`, `path`, `video_player`, `intl` (details in [TECH_STACK.md](../TECH_STACK.md)).
 - `android/app/build.gradle.kts`:
   - `minSdk = 26`
   - release: `isMinifyEnabled = true`, `isShrinkResources = true`
-- Font: `assets/fonts/SpaceGrotesk-Variable.ttf` (+ lisensi OFL) dari repositori Google Fonts.
-- Git: `main`, remote `origin` dari `.env.local` (`REPO`). `.gitignore` menambahkan `.env`, `.env.*`, `*.local`.
+- Font: `assets/fonts/SpaceGrotesk-Variable.ttf` (+ OFL license) from the Google Fonts repository.
+- Git: `main`, remote `origin` from `.env.local` (`REPO`). `.gitignore` adds `.env`, `.env.*`, `*.local`.
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Template `--empty` | Tidak membawa kode contoh yang tidak dipakai |
-| minSdk 26 | Ikon full vector, tanpa PNG legacy → APK lebih kecil |
-| Hanya Space Grotesk yang dibundel | Teks isi memakai font sistem → hemat ukuran |
+| `--empty` template | Does not bring in unused sample code |
+| minSdk 26 | Full vector icon, no legacy PNGs → smaller APK |
+| Only Space Grotesk bundled | Body text uses the system font → saves size |
 
-## Cara verifikasi
-- `flutter pub get` berhasil.
-- `git check-ignore .env.local` mengembalikan path (file ter-ignore).
+## How to verify
+- `flutter pub get` succeeds.
+- `git check-ignore .env.local` returns the path (file is ignored).

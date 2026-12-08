@@ -1,91 +1,91 @@
-# 004 — Alur B (Moment-first), Tambah Media ke Momen, Edit Momen
+# 004 — Flow B (Moment-first), Add Media to a Moment, Edit Moment
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (kode, `flutter analyze` bersih); build & test via CI |
-| Requirement | 5.2 Alur B, 5.4 Menambah media ke momen, FR-02 (tag per media), FR-03 (edit momen, cover, merge) |
+| Date | 2026-12-08 |
+| Status | Done (code, `flutter analyze` clean); build & tests via CI |
+| Requirement | 5.2 Flow B, 5.4 Adding media to a moment, FR-02 (tags per media item), FR-03 (edit moment, cover, merge) |
 
-## Tujuan
-Melengkapi cara membuat dan mengelola momen: membuat momen lebih dulu, menambah media ke momen yang sudah ada, mengubah nama/tanggal (dengan opsi gabung), memilih sampul, dan mengubah tag per media.
+## Goal
+Complete the ways of creating and managing moments: create a moment first, add media to an existing moment, change the name/date (with a merge option), choose a cover, and change tags per media item.
 
-## Ruang lingkup
-**Termasuk**
-- Alur B dari Home ("Buat momen").
-- "Tambah media" di detail momen.
-- Edit nama + tanggal momen; gabung bila bentrok dengan momen lain.
-- Jadikan sampul; edit tag per media (dari viewer).
-- Komponen `TagEditor` yang dipakai ulang di semua input tag.
+## Scope
+**Included**
+- Flow B from Home ("New moment").
+- "Add media" in moment detail.
+- Edit moment name + date; merge when it clashes with another moment.
+- Set as cover; edit tags per media item (from the viewer).
+- A `TagEditor` component reused in every tag input.
 
-**Tidak termasuk**
-- Ubah urutan media, pindah media ke momen lain, split momen.
-- Lampiran file non-media.
+**Not included**
+- Reordering media, moving media to another moment, splitting a moment.
+- Non-media file attachments.
 
-## Fungsionalitas
+## Functionality
 
-### Alur B — Buat momen (`features/moment/new_moment_screen.dart`)
-1. Home → tombol **Buat momen** (kanan atas).
-2. Form: **Nama momen** (wajib), **Tanggal momen** (default hari ini, date picker), **Tag** (wajib, min. 1).
-3. Jika nama + tanggal sudah ada → info: media akan ditambahkan ke momen tersebut.
-4. **Lanjut ke kamera** → layar Capture (form diganti oleh Capture). Label "Ke: Nama — tanggal" di atas.
-5. Capture/galeri berulang → **Selesai** → langsung disimpan (tanpa langkah tag/momen) → Home lalu detail momen terbuka + snackbar.
-- Momen baru dibuat **saat media disimpan**, sehingga form yang dibatalkan tidak meninggalkan momen kosong.
+### Flow B — New moment (`features/moment/new_moment_screen.dart`)
+1. Home → **New moment** button (top right).
+2. Form: **Moment name** (required), **Moment date** (default today, date picker), **Tags** (required, min. 1).
+3. If the name + date already exist → info: media will be added to that moment.
+4. **Continue to camera** → Capture screen (the form is replaced by Capture). Label "To: Name — date" at the top.
+5. Repeated capture/gallery → **Done** → saved immediately (no tag/moment step) → Home, then the moment detail opens + snackbar.
+- The new moment is created **when the media is saved**, so a cancelled form does not leave an empty moment behind.
 
-### Tambah media ke momen yang ada (5.4)
-1. Detail momen → **Tambah media** → Capture dengan label "Ke: Nama — tanggal".
-2. **Selesai** → langkah Tag, **otomatis terisi tag dari media terakhir** momen itu (bisa diubah).
-3. **Simpan** → kembali ke detail momen + snackbar "n item ditambahkan".
+### Add media to an existing moment (5.4)
+1. Moment detail → **Add media** → Capture with the label "To: Name — date".
+2. **Done** → Tag step, **pre-filled with the tags of the moment's most recent media item** (can be changed).
+3. **Save** → back to moment detail + snackbar "n items added".
 
-### Draft yang sudah ada saat memulai Alur B / Tambah media
-Dialog "Ada draft yang belum disimpan": **Batal** | **Buang** | **Ikutkan** (draft lama ikut masuk ke momen tujuan).
+### Existing draft when starting Flow B / Add media
+Dialog "You have an unsaved draft": **Cancel** | **Discard** | **Include** (the old draft also goes into the target moment).
 
-### Edit momen (`features/moment/edit_moment_screen.dart`)
-- Menu detail momen → **Edit momen**: ubah nama dan tanggal. Tombol Simpan aktif hanya jika ada perubahan.
-- Jika nama + tanggal baru sudah dipakai momen lain → dialog **Gabungkan**: semua media dipindah ke momen tersebut, momen ini dihapus, lalu detail momen tujuan dibuka.
+### Edit moment (`features/moment/edit_moment_screen.dart`)
+- Moment detail menu → **Edit moment**: change the name and date. The Save button is only enabled when something has changed.
+- If the new name + date are already used by another moment → **Merge** dialog: all media is moved to that moment, this moment is deleted, then the target moment's detail is opened.
 
 ### Viewer (`features/media/media_viewer_screen.dart`)
-- Ikon **Tag** → bottom sheet edit tag item ini (min. 1 tag).
-- Menu: **Jadikan sampul momen** (khusus foto), **Hapus**.
+- **Tag** icon → bottom sheet to edit this item's tags (min. 1 tag).
+- Menu: **Set as cover** (photos only), **Delete**.
 
-## Desain teknis
-| File | Perubahan |
+## Technical design
+| File | Change |
 |---|---|
-| `lib/widgets/tag_editor.dart` | Baru: `TagEditor` + `TagEditorController` (chip, input ternormalisasi, saran, "Buat tag") |
-| `lib/features/capture/capture_flow.dart` | Baru: `CaptureTarget` (null / existing / newMoment), `openCapture`, `finishCaptureFlow`, dialog draft |
-| `lib/features/capture/capture_screen.dart` | Parameter `target`; logika Selesai per jenis target; label tujuan di top bar |
-| `lib/features/capture/tag_step_screen.dart` | Memakai `TagEditor`; `initialTags`; simpan langsung bila `targetMomentId` ada |
-| `lib/features/capture/moment_step_screen.dart` | Memakai `finishCaptureFlow` |
-| `lib/features/moment/new_moment_screen.dart` | Baru: form Alur B |
-| `lib/features/moment/edit_moment_screen.dart` | Baru: edit + merge |
-| `lib/features/media/media_tags_sheet.dart` | Baru: bottom sheet tag per media |
-| `lib/features/moment/moment_detail_screen.dart` | Tombol Tambah media, menu Edit momen |
-| `lib/features/home/home_screen.dart` | Tombol Buat momen |
+| `lib/widgets/tag_editor.dart` | New: `TagEditor` + `TagEditorController` (chips, normalized input, suggestions, "Create tag") |
+| `lib/features/capture/capture_flow.dart` | New: `CaptureTarget` (null / existing / newMoment), `openCapture`, `finishCaptureFlow`, draft dialog |
+| `lib/features/capture/capture_screen.dart` | `target` parameter; Done logic per target type; destination label in the top bar |
+| `lib/features/capture/tag_step_screen.dart` | Uses `TagEditor`; `initialTags`; saves directly when `targetMomentId` is set |
+| `lib/features/capture/moment_step_screen.dart` | Uses `finishCaptureFlow` |
+| `lib/features/moment/new_moment_screen.dart` | New: Flow B form |
+| `lib/features/moment/edit_moment_screen.dart` | New: edit + merge |
+| `lib/features/media/media_tags_sheet.dart` | New: per-media tag bottom sheet |
+| `lib/features/moment/moment_detail_screen.dart` | Add media button, Edit moment menu |
+| `lib/features/home/home_screen.dart` | New moment button |
 
-### Repository (baru)
-| Method | Fungsi |
+### Repository (new)
+| Method | Function |
 |---|---|
-| `findMoment(name, date)` | Cari momen dengan nama (case-insensitive) + tanggal |
-| `lastTagsOfMoment(id)` | Tag dari media terakhir di momen |
-| `tagsOfMedia(id)` / `setMediaTags(id, tags)` | Baca / ganti tag satu media; tag yatim dibersihkan |
-| `updateMoment(id, name, date)` | Ubah nama/tanggal; lempar `MomentConflict` bila bentrok |
-| `mergeMoments(fromId, intoId)` | Pindah semua media, hapus momen asal, jaga sampul |
-| `setCover(momentId, mediaId)` | Set sampul |
+| `findMoment(name, date)` | Find a moment by name (case-insensitive) + date |
+| `lastTagsOfMoment(id)` | Tags of the most recent media item in the moment |
+| `tagsOfMedia(id)` / `setMediaTags(id, tags)` | Read / replace one media item's tags; orphan tags are cleaned up |
+| `updateMoment(id, name, date)` | Change name/date; throws `MomentConflict` on a clash |
+| `mergeMoments(fromId, intoId)` | Move all media, delete the source moment, keep the cover |
+| `setCover(momentId, mediaId)` | Set the cover |
 
-### Navigasi
-- Route Capture diberi nama `capture`. `finishCaptureFlow` menutup semua layar di atasnya termasuk Capture, sehingga pengguna kembali ke layar asal (Home atau Detail momen); untuk Alur B detail momen baru dibuka.
+### Navigation
+- The Capture route is named `capture`. `finishCaptureFlow` closes all screens above it including Capture, so the user returns to the screen they came from (Home or Moment detail); for Flow B the new moment's detail is opened.
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Momen Alur B dibuat saat simpan | Tidak ada momen kosong bila pengguna batal |
-| Satu draft aktif, dengan dialog saat konflik | Sesuai keputusan 5.3; mencegah draft lama tersimpan ke momen yang salah tanpa disadari |
-| Bentrok nama + tanggal → tawarkan gabung | Identitas momen = nama + tanggal; dua momen identik tidak boleh ada |
-| Tag default = tag media terakhir | Sesuai 5.4; menghemat input |
+| Flow B moment created on save | No empty moment if the user cancels |
+| One active draft, with a dialog on conflict | Matches decision 5.3; prevents an old draft from being silently saved to the wrong moment |
+| Name + date clash → offer merge | Moment identity = name + date; two identical moments must not exist |
+| Default tags = tags of the most recent media item | Matches 5.4; saves input |
 
-## Cara verifikasi
-1. Home → Buat momen → "Makan malam", tag `kuliner` → kamera → 2 foto → Selesai → detail momen terbuka, 2 item.
-2. Detail → Tambah media → 1 foto → Selesai → tag terisi `kuliner` → Simpan → 3 item.
-3. Edit momen → ubah nama menjadi nama momen lain di tanggal yang sama → Gabungkan → detail momen tujuan berisi semua media.
-4. Viewer → Tag → tambah `keluarga` → tab Tag memuat `keluarga`.
-5. Viewer → Jadikan sampul → kartu di Home memakai foto itu.
-6. Ambil foto lewat tombol rekam lalu tutup (draft) → Buat momen → dialog draft muncul.
+## How to verify
+1. Home → New moment → "Dinner", tag `food` → camera → 2 photos → Done → moment detail opens, 2 items.
+2. Detail → Add media → 1 photo → Done → tags pre-filled with `food` → Save → 3 items.
+3. Edit moment → change the name to another moment's name on the same date → Merge → the target moment's detail contains all media.
+4. Viewer → Tag → add `family` → the Tags tab shows `family`.
+5. Viewer → Set as cover → the card on Home uses that photo.
+6. Take a photo via the record button then close (draft) → New moment → the draft dialog appears.

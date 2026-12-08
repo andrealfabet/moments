@@ -1,71 +1,71 @@
-# 005 — Halaman Diary (a): Kanvas Bebas dengan Foto & Teks
+# 005 — Diary Page (a): Free Canvas with Photos & Text
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (kode, `flutter analyze` bersih); build & test via CI |
-| Requirement | FR-11.1 (mode bebas), FR-11.2 (foto, teks), FR-11.3 (manipulasi, undo/redo, autosave), FR-11.6 (penyimpanan, halaman memanjang) |
+| Date | 2026-12-08 |
+| Status | Done (code, `flutter analyze` clean); build & tests via CI |
+| Requirement | FR-11.1 (free mode), FR-11.2 (photos, text), FR-11.3 (manipulation, undo/redo, autosave), FR-11.6 (storage, extending page) |
 
-## Tujuan
-Setiap momen punya satu **halaman diary**: kanvas kosong selebar layar yang memanjang ke bawah, tempat pengguna menempel foto dari momen itu dan menulis teks di posisi mana pun.
+## Goal
+Every moment has one **diary page**: a blank, screen-wide canvas that extends downward, where the user pastes photos from that moment and writes text at any position.
 
-## Ruang lingkup
-**Termasuk:** elemen foto & teks, pilih/geser/ubah ukuran/putar, urutan lapisan, duplikat, hapus, undo/redo, autosave, halaman memanjang.
+## Scope
+**Included:** photo & text elements, select/move/resize/rotate, layer order, duplicate, delete, undo/redo, autosave, extending page.
 
-**Tidak termasuk (bagian berikutnya)**
-- (b) Sticker (bawaan + cutout) dan coretan tangan.
-- (c) Voice note.
-- (d) Template (carousel) dan ekspor gambar.
-- Rich text per kata (bold/warna di tengah kalimat) — saat ini gaya berlaku per kotak teks.
-- Video di halaman; auto-scroll saat menyeret elemen ke tepi layar.
-- Pencarian teks halaman (FR-06) — `DiaryPageData.plainText` sudah disiapkan.
+**Not included (next parts)**
+- (b) Stickers (built-in + cutout) and freehand doodles.
+- (c) Voice notes.
+- (d) Templates (carousel) and image export.
+- Per-word rich text (bold/color mid-sentence) — styles currently apply per text box.
+- Video on the page; auto-scroll when dragging an element to the screen edge.
+- Page text search (FR-06) — `DiaryPageData.plainText` is already prepared.
 
-## Fungsionalitas
+## Functionality
 
-### Masuk
-Detail momen → kartu **Halaman diary** ("Masih kosong…" atau "n elemen").
+### Entry
+Moment detail → **Diary page** card ("Still empty…" or "n elements").
 
-### Kanvas
-- Kertas terang `#FCFBF8` dengan bayangan tipis di atas latar "meja"; tetap terang di dark mode (seperti kertas asli).
-- Lebar = lebar layar − 32 px. Tinggi = max(1,4 × lebar, tinggi layar, elemen terbawah + ½ lebar) → **memanjang otomatis** saat elemen digeser ke bawah.
-- Elemen di luar tepi kertas terpotong (seperti halaman buku).
+### Canvas
+- Light paper `#FCFBF8` with a thin shadow on a "desk" background; stays light in dark mode (like real paper).
+- Width = screen width − 32 px. Height = max(1.4 × width, screen height, lowest element + ½ width) → **extends automatically** when an element is dragged downward.
+- Elements beyond the paper edge are clipped (like a book page).
 
-### Menambah elemen (toolbar bawah, tanpa seleksi)
-- **Foto** → sheet berisi foto momen ini → ketuk satu → ditempel di tengah layar yang sedang terlihat, lebar 62 %, berbingkai putih.
-- **Teks** → sheet tulis teks → ditempel di tengah layar, lebar 80 %.
+### Adding elements (bottom toolbar, no selection)
+- **Photo** → sheet with this moment's photos → tap one → pasted in the center of the visible screen, 62 % width, with a white frame.
+- **Text** → write-text sheet → pasted in the center of the screen, 80 % width.
 
-### Seleksi & manipulasi
-- Ketuk elemen → terpilih (garis merah + pegangan di sudut kanan bawah). Ketuk kertas kosong / **Selesai** → batal pilih.
-- Saat ada elemen terpilih, scroll halaman dijeda agar gesture tidak bentrok.
-- Geser 1 jari = pindah. 2 jari = ubah ukuran + putar. Pegangan sudut (1 jari) = ubah ukuran + putar terhadap titik tengah.
-- Rotasi "menempel" ke 0°/90°/180°/270° bila dalam ±3°.
-- Ukuran teks ikut membesar/mengecil bersama lebar kotak.
-- Ketuk teks yang sudah terpilih → edit isi. Isi dikosongkan → elemen dihapus.
+### Selection & manipulation
+- Tap an element → selected (red outline + handle at the bottom-right corner). Tap empty paper / **Done** → deselect.
+- While an element is selected, page scrolling is paused so gestures don't conflict.
+- 1-finger drag = move. 2 fingers = resize + rotate. Corner handle (1 finger) = resize + rotate around the center point.
+- Rotation "snaps" to 0°/90°/180°/270° when within ±3°.
+- Text size grows/shrinks along with the box width.
+- Tap already-selected text → edit its content. Content cleared → element deleted.
 
-### Toolbar kontekstual
-| Elemen | Aksi |
+### Contextual toolbar
+| Element | Actions |
 |---|---|
-| Teks | Ubah, Ukuran (S/M/L/XL bergiliran), Warna (6 warna), Tebal, Rata (kiri/tengah/kanan), Huruf (Biasa/Judul) |
-| Foto | Bingkai (on/off) |
-| Semua | Depan, Belakang, Duplikat, Hapus |
+| Text | Edit, Size (S/M/L/XL cycling), Color (6 colors), Bold, Align (left/center/right), Font (Regular/Heading) |
+| Photo | Frame (on/off) |
+| All | Front, Back, Duplicate, Delete |
 
 ### Undo / redo & autosave
-- Ikon **Urungkan** / **Ulangi** di app bar; maksimal 50 langkah. Satu gesture = satu langkah.
-- Setiap perubahan disimpan otomatis 0,5 detik setelah berhenti; perubahan yang belum tersimpan di-flush saat layar ditutup.
+- **Undo** / **Redo** icons in the app bar; maximum 50 steps. One gesture = one step.
+- Every change is saved automatically 0.5 seconds after it stops; unsaved changes are flushed when the screen is closed.
 
-## Desain teknis
+## Technical design
 
-### File
-| File | Isi |
+### Files
+| File | Contents |
 |---|---|
-| `lib/features/diary/page_model.dart` | `DiaryPageData`, `PageElement`, palet warna, preset ukuran, `elementSize`, `pageHeight` |
-| `lib/features/diary/page_elements.dart` | `PageElementView` (render foto/teks), `imageAspect` |
-| `lib/features/diary/diary_sheets.dart` | Sheet tulis teks, pilih foto, pilih warna |
-| `lib/features/diary/diary_page_screen.dart` | Editor kanvas, gesture, toolbar, history, autosave |
-| `lib/features/moment/moment_detail_screen.dart` | Kartu "Halaman diary" |
+| `lib/features/diary/page_model.dart` | `DiaryPageData`, `PageElement`, color palette, size presets, `elementSize`, `pageHeight` |
+| `lib/features/diary/page_elements.dart` | `PageElementView` (renders photo/text), `imageAspect` |
+| `lib/features/diary/diary_sheets.dart` | Write-text, choose-photo, choose-color sheets |
+| `lib/features/diary/diary_page_screen.dart` | Canvas editor, gestures, toolbar, history, autosave |
+| `lib/features/moment/moment_detail_screen.dart` | "Diary page" card |
 | `lib/data/models.dart`, `repository.dart` | `Moment.notes`, `saveNotes()` |
 
-### Format penyimpanan (`moments.notes`, JSON)
+### Storage format (`moments.notes`, JSON)
 ```json
 {
   "v": 1,
@@ -75,33 +75,33 @@ Detail momen → kartu **Halaman diary** ("Masih kosong…" atau "n elemen").
   ]
 }
 ```
-- Semua koordinat & ukuran dalam **satuan lebar halaman** (x 0–1, y 0–∞) → tata letak identik di semua ukuran layar.
-- Urutan array = urutan lapisan (terakhir = paling depan).
-- Halaman kosong disimpan sebagai `NULL`.
-- Foto yang medianya sudah dihapus dibuang saat halaman dibuka.
+- All coordinates & sizes are in **page-width units** (x 0–1, y 0–∞) → identical layout on every screen size.
+- Array order = layer order (last = frontmost).
+- An empty page is stored as `NULL`.
+- Photos whose media has been deleted are dropped when the page is opened.
 
-### Ukuran & performa
-- Teks diukur dengan `TextPainter` memakai gaya yang sama dengan render dan `TextScaler.noScaling` (halaman tidak berubah oleh setelan ukuran huruf sistem).
-- Rasio foto dibaca dengan decode versi 32 px (`ResizeImage`) — murah.
-- Foto di kanvas di-decode sesuai ukuran tampil, dibulatkan ke kelipatan 160 px agar tidak decode ulang di setiap frame saat diubah ukurannya (NFR-13).
+### Size & performance
+- Text is measured with `TextPainter` using the same style as rendering and `TextScaler.noScaling` (the page is not changed by the system font size setting).
+- Photo aspect ratio is read by decoding a 32 px version (`ResizeImage`) — cheap.
+- Photos on the canvas are decoded at their display size, rounded to multiples of 160 px so they aren't re-decoded every frame while being resized (NFR-13).
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| Simpan di kolom `moments.notes`, bukan tabel `NotePage` terpisah | Satu halaman per momen (keputusan pengguna); tanpa migrasi skema; ikut terhapus bersama momen |
-| Satuan relatif lebar halaman | Halaman sama persis di HP berbeda & siap untuk ekspor |
-| Gaya teks per kotak (belum per kata) | Cukup untuk menulis & menghias; rich text penuh menyusul tanpa mengubah format (field baru) |
-| Scroll dijeda saat ada seleksi | Gesture seret/zoom elemen tidak bentrok dengan scroll |
-| Pegangan sudut sebagai overlay terpisah | Tidak ada konflik gesture dengan elemen; bisa diraih 1 jari (target 44 px) |
-| Kertas tetap terang di dark mode | Metafora kertas; warna teks konsisten untuk ekspor nanti |
+| Store in the `moments.notes` column, not a separate `NotePage` table | One page per moment (user decision); no schema migration; deleted together with the moment |
+| Units relative to page width | The page looks exactly the same on different phones & is ready for export |
+| Text style per box (not yet per word) | Enough for writing & decorating; full rich text can follow without changing the format (new fields) |
+| Scroll paused while something is selected | Element drag/zoom gestures don't conflict with scrolling |
+| Corner handle as a separate overlay | No gesture conflict with the element; reachable with 1 finger (44 px target) |
+| Paper stays light in dark mode | Paper metaphor; consistent text colors for future export |
 
-## Cara verifikasi
-- CI: `flutter analyze`, `flutter test` (`test/page_model_test.dart`: JSON round-trip, ukuran foto, tinggi halaman).
+## How to verify
+- CI: `flutter analyze`, `flutter test` (`test/page_model_test.dart`: JSON round-trip, photo size, page height).
 - Manual:
-  1. Detail momen → Halaman diary → Foto → pilih → foto berbingkai muncul.
-  2. Geser, cubit-putar dengan 2 jari, tarik pegangan sudut.
-  3. Teks → "Hari pertama" → Ukuran, Warna merah, Judul, Rata tengah.
-  4. Seret foto jauh ke bawah → halaman memanjang; Selesai → scroll ke bawah.
-  5. Urungkan beberapa kali lalu Ulangi.
-  6. Kembali lalu buka lagi → semua tersimpan; kartu menampilkan jumlah elemen.
-  7. Hapus foto yang dipakai di halaman dari viewer → buka halaman → elemen foto itu hilang.
+  1. Moment detail → Diary page → Photo → choose → a framed photo appears.
+  2. Drag, pinch-rotate with 2 fingers, pull the corner handle.
+  3. Text → "First day" → Size, Color red, Heading, Align center.
+  4. Drag the photo far down → the page extends; Done → scroll down.
+  5. Undo a few times then Redo.
+  6. Go back and open again → everything is saved; the card shows the element count.
+  7. Delete a photo used on the page from the viewer → open the page → that photo element is gone.

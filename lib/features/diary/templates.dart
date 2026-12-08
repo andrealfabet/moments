@@ -73,21 +73,21 @@ PageElement _tape(double x, double y, double w, String id, {double rot = 0}) =>
 final pageTemplates = <PageTemplate>[
   PageTemplate(
     'one-photo',
-    'Satu foto + cerita',
+    'One photo + story',
     () => [
       _slot(0.5, 0.40, 0.84, 0.75),
-      _text(0.86, 'Judul momen', size: 0.075, title: true),
-      _text(1.02, 'Ceritakan apa yang terjadi hari ini…'),
+      _text(0.86, 'Moment title', size: 0.075, title: true),
+      _text(1.02, 'Tell what happened today…'),
     ],
   ),
   PageTemplate(
     'collage',
-    'Kolase 3 foto',
+    '3-photo collage',
     () => [
       _slot(0.5, 0.33, 0.84, 0.62),
       _slot(0.29, 0.86, 0.42, 1, rot: -0.03),
       _slot(0.71, 0.88, 0.42, 1, rot: 0.03),
-      _text(1.24, 'Tulis catatan singkat…'),
+      _text(1.24, 'Write a short note…'),
     ],
   ),
   PageTemplate(
@@ -98,7 +98,7 @@ final pageTemplates = <PageTemplate>[
       _tape(0.5, 0.12, 0.34, 'tape-red', rot: 0.06),
       _text(
         0.98,
-        'Keterangan foto',
+        'Photo caption',
         size: 0.055,
         align: TextAlign.center,
         w: 0.72,
@@ -108,28 +108,28 @@ final pageTemplates = <PageTemplate>[
   ),
   PageTemplate(
     'side-by-side',
-    'Dua foto berdampingan',
+    'Side by side',
     () => [
       _slot(0.27, 0.32, 0.44, 1.25),
       _slot(0.73, 0.32, 0.44, 1.25),
-      _text(0.74, 'Apa bedanya, apa samanya?'),
+      _text(0.74, 'What changed, what stayed?'),
     ],
   ),
   PageTemplate(
     'checklist',
-    'Foto + checklist',
+    'Photo + checklist',
     () => [
       _slot(0.5, 0.33, 0.84, 0.62),
-      _text(0.76, 'Hal yang dilakukan', size: 0.06, title: true),
+      _text(0.76, 'Things we did', size: 0.06, title: true),
       _text(0.97, '○ …\n○ …\n○ …', size: 0.05),
     ],
   ),
   PageTemplate(
     'text-only',
-    'Teks saja',
+    'Text only',
     () => [
-      _text(0.12, 'Judul', size: 0.11, title: true),
-      _text(0.40, 'Mulai menulis di sini…\n\n\n'),
+      _text(0.12, 'Title', size: 0.11, title: true),
+      _text(0.40, 'Start writing here…\n\n\n'),
     ],
   ),
 ];

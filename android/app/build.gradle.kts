@@ -15,11 +15,11 @@ android {
     }
 
     defaultConfig {
-        // Ganti dengan ID final sebelum rilis Play Store.
+        // Replace with the final ID before the Play Store release.
         applicationId = "com.momentsdiary.moments"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Android 8.0+: ikon adaptive full vector, tanpa PNG legacy.
+        // Android 8.0+: fully vector adaptive icon, no legacy PNGs.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -35,7 +35,7 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
-            // Ringan: buang kode & resource yang tidak dipakai.
+            // Lightweight: strip unused code and resources.
             isMinifyEnabled = true
             isShrinkResources = true
         }

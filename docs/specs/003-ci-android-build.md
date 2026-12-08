@@ -1,59 +1,59 @@
-# 003 — CI: Build Android di GitHub Actions
+# 003 — CI: Android Build on GitHub Actions
 
-| Item | Nilai |
+| Item | Value |
 |---|---|
-| Tanggal | 2026-12-08 |
-| Status | Selesai (aktif setelah di-push ke GitHub) |
-| Requirement | TECH_STACK bagian 11 (kendala lingkungan), NFR-11 |
+| Date | 2026-12-08 |
+| Status | Done (active after being pushed to GitHub) |
+| Requirement | TECH_STACK section 11 (environment constraints), NFR-11 |
 
-## Tujuan
-Endpoint security (App Control) di laptop pengembang memblokir executable engine Flutter, sehingga `flutter build` dan `flutter test` tidak bisa jalan lokal. Build, test, dan APK dibuat di server GitHub.
+## Goal
+Endpoint security (App Control) on the developer's laptop blocks the Flutter engine executables, so `flutter build` and `flutter test` cannot run locally. Builds, tests, and APKs are produced on GitHub's servers.
 
-## Fungsionalitas
-- Workflow `.github/workflows/android.yml` berjalan saat:
-  - push ke `main`
+## Functionality
+- The `.github/workflows/android.yml` workflow runs on:
+  - push to `main`
   - pull request
-  - manual (`workflow_dispatch`, tombol **Run workflow** di tab Actions)
-- Langkah: `flutter pub get` → `flutter analyze` → `flutter test` → `flutter build apk --release --split-per-abi` → tampilkan ukuran APK → upload artifact.
-- Artifact `moments-apk-<nomor run>` berisi:
-  - `app-arm64-v8a-release.apk` — untuk hampir semua HP Android modern
-  - `app-armeabi-v7a-release.apk` — untuk HP 32-bit lama
-- Artifact disimpan 14 hari.
-- Run lama di branch yang sama dibatalkan otomatis bila ada push baru.
+  - manual (`workflow_dispatch`, the **Run workflow** button in the Actions tab)
+- Steps: `flutter pub get` → `flutter analyze` → `flutter test` → `flutter build apk --release --split-per-abi` → show APK sizes → upload artifact.
+- The `moments-apk-<run number>` artifact contains:
+  - `app-arm64-v8a-release.apk` — for almost all modern Android phones
+  - `app-armeabi-v7a-release.apk` — for old 32-bit phones
+- Artifacts are kept for 14 days.
+- Older runs on the same branch are cancelled automatically when there is a new push.
 
-## Desain teknis
-| Item | Nilai |
+## Technical design
+| Item | Value |
 |---|---|
 | Runner | `ubuntu-latest` |
-| Java | Temurin 21 (cache Gradle) — lint Android Gradle Plugin butuh JDK 21 (`List.removeLast`) |
-| Flutter | 3.50.2 stable via `subosito/flutter-action` v2.23.0 (cache aktif) |
-| Actions | `checkout` v7.0.1, `setup-java` v6.3.0, `upload-artifact` v7.0.2 — semua runtime Node 24; **di-pin ke commit SHA** (komentar versi di sampingnya) |
-| Izin token | `permissions: contents: read` (least privilege) |
-| Signing | Release memakai debug key (lihat `build.gradle.kts`) — bisa dipasang langsung, **belum** untuk Play Store |
+| Java | Temurin 21 (Gradle cache) — Android Gradle Plugin lint needs JDK 21 (`List.removeLast`) |
+| Flutter | 3.50.2 stable via `subosito/flutter-action` v2.23.0 (cache enabled) |
+| Actions | `checkout` v7.0.1, `setup-java` v6.3.0, `upload-artifact` v7.0.2 — all Node 24 runtime; **pinned to commit SHAs** (version comment next to them) |
+| Token permissions | `permissions: contents: read` (least privilege) |
+| Signing | Release uses the debug key (see `build.gradle.kts`) — can be installed directly, **not yet** for the Play Store |
 
-## Cara memakai
-1. Push ke GitHub (dilakukan pemilik repo).
-2. Buka repo → tab **Actions** → run "Android build" terbaru.
-3. Setelah hijau, unduh artifact di bagian bawah halaman run → ekstrak ZIP.
-4. Kirim `app-arm64-v8a-release.apk` ke HP → buka → izinkan "Install unknown apps" → pasang.
+## How to use
+1. Push to GitHub (done by the repo owner).
+2. Open the repo → **Actions** tab → the latest "Android build" run.
+3. Once green, download the artifact at the bottom of the run page → extract the ZIP.
+4. Send `app-arm64-v8a-release.apk` to the phone → open it → allow "Install unknown apps" → install.
 
-## Keputusan & alasan
-| Keputusan | Alasan |
+## Decisions & rationale
+| Decision | Rationale |
 |---|---|
-| APK release, bukan debug | Ukuran realistis (minify + shrink), performa sesuai produksi |
-| Split per ABI | APK lebih kecil; cukup unduh yang arm64 |
-| Debug signing sementara | Belum ada keystore rilis; keystore nanti disimpan di GitHub Secrets, tidak di repo |
+| Release APK, not debug | Realistic size (minify + shrink), production-like performance |
+| Split per ABI | Smaller APKs; only the arm64 one needs downloading |
+| Temporary debug signing | No release keystore yet; the keystore will later be stored in GitHub Secrets, not in the repo |
 
-## Cara verifikasi
-- Run workflow hijau; log langkah "APK sizes" menampilkan ukuran APK.
-- APK terpasang dan terbuka di HP.
+## How to verify
+- The workflow run is green; the "APK sizes" step log shows the APK sizes.
+- The APK installs and opens on the phone.
 
-## Lanjutan
-- Keystore rilis via GitHub Secrets + build `.aab` untuk Play Store.
-- Job iOS (runner macOS) saat fase iOS dimulai.
+## Follow-up
+- Release keystore via GitHub Secrets + `.aab` build for the Play Store.
+- iOS job (macOS runner) when the iOS phase starts.
 
-## Riwayat perbaikan
-| Tanggal | Masalah | Perbaikan |
+## Fix history
+| Date | Problem | Fix |
 |---|---|---|
-| 2026-12-08 | Run pertama gagal di `lintVitalAnalyzeRelease` (`image_picker_android`, `camera_android_camerax`): `NoSuchMethodError: java.util.List.removeLast()` — lint berjalan di JDK 17, sedangkan method itu baru ada di Java 21 | CI memakai Temurin **JDK 21** (sama dengan mesin dev) |
-| 2026-12-08 | Warning: Node.js 20 deprecated (`checkout@v4`, `setup-java@v4`, `upload-artifact@v4`), `setup-java v4` tidak lagi diperbarui | Upgrade ke versi terbaru (Node 24), pin ke commit SHA agar tag tidak bisa diganti diam-diam (supply-chain), `permissions: contents: read` |
+| 2026-12-08 | The first run failed at `lintVitalAnalyzeRelease` (`image_picker_android`, `camera_android_camerax`): `NoSuchMethodError: java.util.List.removeLast()` — lint ran on JDK 17, while that method only exists from Java 21 | CI uses Temurin **JDK 21** (same as the dev machine) |
+| 2026-12-08 | Warning: Node.js 20 deprecated (`checkout@v4`, `setup-java@v4`, `upload-artifact@v4`), `setup-java v4` no longer updated | Upgraded to the latest versions (Node 24), pinned to commit SHAs so tags cannot be silently replaced (supply-chain), `permissions: contents: read` |

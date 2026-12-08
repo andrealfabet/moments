@@ -63,10 +63,13 @@ class _MediaTagsSheetState extends State<_MediaTagsSheet> {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            Text('Tag item ini', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Tags of this item',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 4),
             Text(
-              'Minimal satu tag.',
+              'At least one tag.',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -76,7 +79,7 @@ class _MediaTagsSheetState extends State<_MediaTagsSheet> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _tags.hasAny && !_saving ? _save : null,
-              child: const Text('Simpan'),
+              child: const Text('Save'),
             ),
           ],
         ),

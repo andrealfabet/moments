@@ -44,23 +44,23 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     final item = _current;
     if (item?.momentId == null) return;
     await MomentsRepository.instance.setCover(item!.momentId!, item.id);
-    showAppMessage('Sampul momen diperbarui');
+    showAppMessage('Moment cover updated');
   }
 
   Future<void> _delete() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hapus item ini?'),
-        content: const Text('File akan dihapus dari aplikasi.'),
+        title: const Text('Delete this item?'),
+        content: const Text('The file will be deleted from the app.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: const Text('Delete'),
           ),
         ],
       ),
@@ -91,22 +91,22 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
           actions: [
             if (_current?.momentId != null)
               IconButton(
-                tooltip: 'Tag',
+                tooltip: 'Tags',
                 onPressed: () => showMediaTagsSheet(context, _current!.id),
                 icon: const Icon(Icons.sell_outlined),
               ),
             if (_current != null)
               PopupMenuButton<String>(
-                tooltip: 'Lainnya',
+                tooltip: 'More',
                 onSelected: (v) => v == 'cover' ? _setCover() : _delete(),
                 itemBuilder: (_) => [
                   if (_current!.momentId != null &&
                       _current!.type == MediaType.photo)
                     const PopupMenuItem(
                       value: 'cover',
-                      child: Text('Jadikan sampul momen'),
+                      child: Text('Set as cover'),
                     ),
-                  const PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
           ],
@@ -209,7 +209,7 @@ class _VideoPageState extends State<_VideoPage> {
           if (!playing)
             Semantics(
               button: true,
-              label: 'Putar video',
+              label: 'Play video',
               child: Container(
                 width: 64,
                 height: 64,

@@ -6,7 +6,7 @@ import 'app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('id');
+  await initializeDateFormatting('en');
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runApp(const MomentsApp());
 }

@@ -435,7 +435,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
           _exportKey.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
       final moment = await _repo.moment(widget.momentId);
-      final safeName = (moment?.name ?? 'halaman')
+      final safeName = (moment?.name ?? 'page')
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
           .replaceAll(RegExp(r'^-+|-+$'), '');
@@ -443,13 +443,13 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         boundary,
         pageWidth: _pageWidth,
         pageHeight: _lastPageHeight,
-        fileName: 'moments-${safeName.isEmpty ? 'halaman' : safeName}.png',
+        fileName: 'moments-${safeName.isEmpty ? 'page' : safeName}.png',
       );
       if (mounted) await showExportSheet(context, file);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengekspor halaman.')),
+          const SnackBar(content: Text('Could not export the page.')),
         );
       }
     } finally {
@@ -573,20 +573,20 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         backgroundColor: dark
             ? const Color(0xFF0D0D0D)
             : const Color(0xFFEEECE7),
-        title: const Text('Halaman diary'),
+        title: const Text('Diary page'),
         actions: [
           IconButton(
-            tooltip: 'Ekspor gambar',
+            tooltip: 'Export image',
             onPressed: _page.elements.isEmpty || _exporting ? null : _export,
             icon: const Icon(Icons.ios_share),
           ),
           IconButton(
-            tooltip: 'Urungkan',
+            tooltip: 'Undo',
             onPressed: _undo.isEmpty ? null : _undoStep,
             icon: const Icon(Icons.undo),
           ),
           IconButton(
-            tooltip: 'Ulangi',
+            tooltip: 'Redo',
             onPressed: _redo.isEmpty ? null : _redoStep,
             icon: const Icon(Icons.redo),
           ),
@@ -744,11 +744,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         child: Semantics(
           button: true,
           label: switch (e.type) {
-            ElementType.text => 'Teks: ${e.text}',
-            ElementType.photo => 'Foto',
-            ElementType.sticker => 'Stiker',
-            ElementType.drawing => 'Coretan',
-            ElementType.voice => 'Rekaman suara',
+            ElementType.text => 'Text: ${e.text}',
+            ElementType.photo => 'Photo',
+            ElementType.sticker => 'Sticker',
+            ElementType.drawing => 'Drawing',
+            ElementType.voice => 'Voice note',
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -814,7 +814,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         width: 44,
         height: 44,
         child: Semantics(
-          label: 'Ubah ukuran dan putar',
+          label: 'Resize and rotate',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanStart: (d) => _handleStart(e, d),
@@ -862,7 +862,7 @@ class _EmptyPageHint extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Halaman kosong.\nTempel foto atau tulis sesuatu dari bawah,\natau mulai dari template.',
+              'Empty page.\nPaste a photo or write something from below,\nor start from a template.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF8A867E), height: 1.5),
             ),
@@ -878,7 +878,7 @@ class _EmptyPageHint extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.dashboard_outlined, size: 20),
-              label: const Text('Pilih template'),
+              label: const Text('Choose template'),
             ),
           ],
         ),
@@ -941,17 +941,17 @@ class _Toolbar extends StatelessWidget {
       buttons = [
         _ToolButton(
           icon: Icons.add_photo_alternate_outlined,
-          label: 'Foto',
+          label: 'Photo',
           onTap: onAddPhoto,
         ),
-        _ToolButton(icon: Icons.title, label: 'Teks', onTap: onAddText),
+        _ToolButton(icon: Icons.title, label: 'Text', onTap: onAddText),
         _ToolButton(
           icon: Icons.emoji_nature_outlined,
-          label: 'Stiker',
+          label: 'Sticker',
           onTap: onAddSticker,
         ),
-        _ToolButton(icon: Icons.gesture, label: 'Coret', onTap: onStartDraw),
-        _ToolButton(icon: Icons.mic_none, label: 'Suara', onTap: onAddVoice),
+        _ToolButton(icon: Icons.gesture, label: 'Draw', onTap: onStartDraw),
+        _ToolButton(icon: Icons.mic_none, label: 'Voice', onTap: onAddVoice),
         _ToolButton(
           icon: Icons.dashboard_outlined,
           label: 'Template',
@@ -965,32 +965,32 @@ class _Toolbar extends StatelessWidget {
         _ => Icons.format_align_left,
       };
       buttons = [
-        _ToolButton(icon: Icons.check, label: 'Selesai', onTap: onDone),
+        _ToolButton(icon: Icons.check, label: 'Done', onTap: onDone),
         if (e.type == ElementType.text) ...[
           _ToolButton(
             icon: Icons.edit_outlined,
-            label: 'Ubah',
+            label: 'Edit',
             onTap: () => onEditText(e),
           ),
           _ToolButton(
             icon: Icons.format_size,
-            label: 'Ukuran',
+            label: 'Size',
             onTap: () => onCycleSize(e),
           ),
           _ToolButton(
             icon: Icons.palette_outlined,
-            label: 'Warna',
+            label: 'Color',
             onTap: () => onPickColor(e),
           ),
           _ToolButton(
             icon: Icons.format_bold,
-            label: 'Tebal',
+            label: 'Bold',
             active: e.bold,
             onTap: () => onToggleBold(e),
           ),
           _ToolButton(
             icon: alignIcon,
-            label: 'Rata',
+            label: 'Align',
             onTap: () => onCycleAlign(e),
           ),
           _ToolButton(
@@ -1002,34 +1002,34 @@ class _Toolbar extends StatelessWidget {
         if (e.type == ElementType.photo)
           _ToolButton(
             icon: Icons.photo_library_outlined,
-            label: 'Ganti foto',
+            label: 'Replace photo',
             onTap: () => onReplacePhoto(e),
           ),
         if (e.type == ElementType.photo)
           _ToolButton(
             icon: Icons.crop_square,
-            label: 'Bingkai',
+            label: 'Frame',
             active: e.frame,
             onTap: () => onToggleFrame(e),
           ),
         _ToolButton(
           icon: Icons.flip_to_front,
-          label: 'Depan',
+          label: 'Front',
           onTap: () => onFront(e),
         ),
         _ToolButton(
           icon: Icons.flip_to_back,
-          label: 'Belakang',
+          label: 'Back',
           onTap: () => onBack(e),
         ),
         _ToolButton(
           icon: Icons.copy_outlined,
-          label: 'Duplikat',
+          label: 'Duplicate',
           onTap: () => onDuplicate(e),
         ),
         _ToolButton(
           icon: Icons.delete_outline,
-          label: 'Hapus',
+          label: 'Delete',
           onTap: () => onDelete(e),
         ),
       ];
@@ -1122,7 +1122,7 @@ class _DrawToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const widthLabels = ['Tipis', 'Sedang', 'Tebal'];
+    const widthLabels = ['Thin', 'Medium', 'Thick'];
     return Material(
       color: scheme.surfaceContainer,
       child: SafeArea(
@@ -1145,7 +1145,7 @@ class _DrawToolbar extends StatelessWidget {
                       Semantics(
                         button: true,
                         selected: entry.key == color,
-                        label: 'Warna pena ${entry.key}',
+                        label: 'Pen color ${entry.key}',
                         child: GestureDetector(
                           onTap: () => onColor(entry.key),
                           child: Container(
@@ -1177,7 +1177,7 @@ class _DrawToolbar extends StatelessWidget {
                   children: [
                     _ToolButton(
                       icon: Icons.close,
-                      label: 'Batal',
+                      label: 'Cancel',
                       onTap: onCancel,
                     ),
                     _ToolButton(
@@ -1188,13 +1188,13 @@ class _DrawToolbar extends StatelessWidget {
                     if (canUndo)
                       _ToolButton(
                         icon: Icons.undo,
-                        label: 'Hapus garis',
+                        label: 'Undo stroke',
                         onTap: onUndoStroke,
                       ),
                     const Spacer(),
                     _ToolButton(
                       icon: Icons.check,
-                      label: 'Selesai',
+                      label: 'Done',
                       onTap: onDone,
                     ),
                   ],

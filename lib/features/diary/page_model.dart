@@ -80,8 +80,8 @@ class DrawStroke {
 }
 
 enum PageFont {
-  sans('Biasa', null),
-  display('Judul', displayFont);
+  sans('Regular', null),
+  display('Heading', displayFont);
 
   const PageFont(this.label, this.family);
 

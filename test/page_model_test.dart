@@ -31,7 +31,7 @@ void main() {
           x: 0.5,
           y: 1.2,
           w: 0.8,
-          text: 'Hari yang cerah',
+          text: 'A sunny day',
           fontSize: 0.075,
           color: 'red',
           bold: true,
@@ -51,13 +51,13 @@ void main() {
       expect(photo.rotation, closeTo(0.1, 1e-9));
 
       final text = copy.elements[1];
-      expect(text.text, 'Hari yang cerah');
+      expect(text.text, 'A sunny day');
       expect(text.fontSize, 0.075);
       expect(text.color, 'red');
       expect(text.bold, isTrue);
       expect(text.align, TextAlign.center);
       expect(text.font, PageFont.display);
-      expect(copy.plainText, 'Hari yang cerah');
+      expect(copy.plainText, 'A sunny day');
     });
 
     test('copyWith keeps content and changes id / position', () {

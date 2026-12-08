@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -13,12 +14,12 @@ import 'tag_step_screen.dart';
 
 enum _Mode { photo, video }
 
-/// Repeated capture into one draft batch (REQUIREMENTS 5.1, Langkah 2 + 5.3).
+/// Repeated capture into one draft batch (REQUIREMENTS 5.1, Step 2 + 5.3).
 /// Every shot is saved to local storage immediately as a draft item.
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key, this.target});
 
-  /// Where the batch goes; `null` = ask tags + moment afterwards (Alur A).
+  /// Where the batch goes; `null` = ask tags + moment afterwards (Flow A).
   final CaptureTarget? target;
 
   @override
@@ -78,7 +79,7 @@ class _CaptureScreenState extends State<CaptureScreen>
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
-        setState(() => _cameraError = 'Kamera tidak ditemukan.');
+        setState(() => _cameraError = 'No camera found.');
         return;
       }
       final back = cameras.firstWhere(
@@ -103,8 +104,8 @@ class _CaptureScreenState extends State<CaptureScreen>
       if (!mounted) return;
       setState(
         () => _cameraError = e.code == 'CameraAccessDenied'
-            ? 'Izin kamera ditolak. Aktifkan di Pengaturan, atau pilih dari galeri.'
-            : 'Kamera tidak bisa dibuka.',
+            ? 'Camera permission denied. Enable it in Settings, or pick from your gallery.'
+            : 'The camera could not be opened.',
       );
     }
   }
@@ -132,7 +133,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       final file = await c.takePicture();
       await _addItem(file.path, MediaType.photo, move: true);
     } on CameraException {
-      _toast('Gagal mengambil foto.');
+      _toast('Could not take the photo.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -154,7 +155,7 @@ class _CaptureScreenState extends State<CaptureScreen>
         });
         setState(() => _recording = true);
       } on CameraException {
-        _toast('Gagal merekam video.');
+        _toast('Could not record video.');
       }
     }
   }
@@ -172,7 +173,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       await _addItem(file.path, MediaType.video, move: true);
     } on CameraException {
       if (mounted) setState(() => _recording = false);
-      _toast('Video gagal disimpan.');
+      _toast('Could not save the video.');
     }
   }
 
@@ -204,7 +205,7 @@ class _CaptureScreenState extends State<CaptureScreen>
     final target = widget.target;
     final count = _drafts.length;
 
-    // Alur B: everything is known, save directly.
+    // Flow B: everything is known, save directly.
     if (target != null && target.tags != null) {
       setState(() => _busy = true);
       try {
@@ -216,12 +217,12 @@ class _CaptureScreenState extends State<CaptureScreen>
         if (!mounted) return;
         finishCaptureFlow(
           context,
-          message: '$count item tersimpan ke "${target.newName}"',
+          message: '${itemCount(count)} saved to "${target.newName}"',
           openMomentId: id,
         );
       } catch (_) {
         if (mounted) setState(() => _busy = false);
-        _toast('Gagal menyimpan. Coba lagi.');
+        _toast('Could not save. Please try again.');
       }
       return;
     }
@@ -285,7 +286,7 @@ class _CaptureScreenState extends State<CaptureScreen>
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: IconButton(
-                          tooltip: 'Pilih dari galeri',
+                          tooltip: 'Pick from gallery',
                           onPressed: _recording ? null : _pickFromGallery,
                           icon: const Icon(
                             Icons.photo_library_outlined,
@@ -318,8 +319,8 @@ class _CaptureScreenState extends State<CaptureScreen>
                           ),
                           child: Text(
                             _drafts.isEmpty
-                                ? 'Selesai'
-                                : 'Selesai (${_drafts.length})',
+                                ? 'Done'
+                                : 'Done (${_drafts.length})',
                           ),
                         ),
                       ),
@@ -389,7 +390,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Tutup (draft tetap tersimpan)',
+            tooltip: 'Close (draft is kept)',
             onPressed: onClose,
             icon: const Icon(Icons.close, color: Colors.white),
           ),
@@ -420,7 +421,7 @@ class _TopBar extends StatelessWidget {
                   : targetLabel == null
                   ? const SizedBox.shrink()
                   : Text(
-                      'Ke: $targetLabel',
+                      'To: $targetLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -469,7 +470,7 @@ class _DraftStrip extends StatelessWidget {
                   right: -8,
                   child: Semantics(
                     button: true,
-                    label: 'Hapus item',
+                    label: 'Remove item',
                     child: GestureDetector(
                       onTap: () => onRemove(item),
                       child: Container(
@@ -530,7 +531,7 @@ class _ModeSwitch extends StatelessWidget {
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: [item(_Mode.photo, 'FOTO'), item(_Mode.video, 'VIDEO')],
+      children: [item(_Mode.photo, 'PHOTO'), item(_Mode.video, 'VIDEO')],
     );
   }
 }
@@ -571,8 +572,8 @@ class _Shutter extends StatelessWidget {
     return Semantics(
       button: true,
       label: mode == _Mode.photo
-          ? 'Ambil foto'
-          : (recording ? 'Berhenti merekam' : 'Mulai merekam'),
+          ? 'Take photo'
+          : (recording ? 'Stop recording' : 'Start recording'),
       child: GestureDetector(
         onTap: enabled || recording ? onPressed : null,
         child: Opacity(

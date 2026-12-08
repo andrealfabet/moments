@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
@@ -51,18 +52,18 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hapus momen?'),
+        title: const Text('Delete moment?'),
         content: Text(
-          '"${moment.name}" beserta semua foto dan videonya akan dihapus dari aplikasi.',
+          '"${moment.name}" and all its photos and videos will be deleted from the app.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: const Text('Delete'),
           ),
         ],
       ),
@@ -84,7 +85,7 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
             actions: [
               if (data != null)
                 PopupMenuButton<String>(
-                  tooltip: 'Lainnya',
+                  tooltip: 'More',
                   onSelected: (v) => v == 'edit'
                       ? Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -94,8 +95,11 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                         )
                       : _delete(data.moment),
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit momen')),
-                    PopupMenuItem(value: 'delete', child: Text('Hapus momen')),
+                    PopupMenuItem(value: 'edit', child: Text('Edit moment')),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete moment'),
+                    ),
                   ],
                 ),
             ],
@@ -116,7 +120,7 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${formatMomentDate(data.moment.dateKey)} · ${data.media.length} item',
+                              '${formatMomentDate(data.moment.dateKey)} · ${itemCount(data.media.length)}',
                               style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
                             const SizedBox(height: 20),
@@ -145,7 +149,7 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                                 Icons.add_a_photo_outlined,
                                 size: 20,
                               ),
-                              label: const Text('Tambah media'),
+                              label: const Text('Add media'),
                             ),
                             if (data.tags.isNotEmpty) ...[
                               const SizedBox(height: 16),
@@ -225,14 +229,14 @@ class _DiaryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Halaman diary',
+                      'Diary page',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       count == 0
-                          ? 'Masih kosong. Tempel foto dan tulis ceritanya.'
-                          : '$count elemen',
+                          ? 'Still empty. Paste photos and write the story.'
+                          : elementCount(count),
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
                         fontSize: 13,
