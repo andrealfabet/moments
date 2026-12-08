@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.0 — under discussion |
+| Status | Draft v1.1 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -205,7 +205,9 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - *(Proposal)* Caption per media item in addition to the moment's main story.
 
 ### FR-04 — Group by Moment View
-- List of moments as cards: cover, name, date, media count, story snippet.
+- Two layouts, toggled from the Moments tab and remembered (spec 009):
+  - **Grid** (default): 2 columns of cover thumbnails with name and "date · n items".
+  - **List**: simple sticky-note bullets (pastel notes, no images) with name and "date · n items".
 - Sorted by moment date (newest on top).
 - Moment detail page: all media + story + the tags used within it.
 
@@ -492,6 +494,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Templates applied as starting elements that remain freely editable; added below existing content | Meets FR-11.1 without two editor modes; does not overwrite content |
 | 2026-12-08 | Self-made stickers: manual cutout (lasso) first; automatic waits on Open Question 25 | Stays 100 % offline without increasing app size |
 | 2026-12-08 | App UI and all documentation in English | User decision |
+| 2026-12-08 | Moments tab: grid (thumbnails) or sticky-note list, user's choice | User feedback after the first test build |
 
 ---
 
@@ -509,3 +512,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 0.8 | 2026-12-08 | FR-11 rewritten: canvas diary page (template / free), doodles, voice note widget, cutout stickers; NotePage & VoiceNote entities; Open Questions 22–26 |
 | 0.9 | 2026-12-08 | Final logo Book 1; extending page; template carousel; export (FR-11.7); lightweight NFRs 11–14; implementation started |
 | 1.0 | 2026-12-08 | All documentation and app UI translated to English |
+| 1.1 | 2026-12-08 | FR-04: grid / sticky-note list layouts for moments |

@@ -569,6 +569,27 @@ class MomentsRepository {
     _changed();
   }
 
+  // ------------------------------------------------------------- settings
+
+  Future<String?> setting(String key) async {
+    final db = await _database;
+    final rows = await db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await _database;
+    await db.insert('settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   // ------------------------------------------------------------- stickers
 
   Future<List<CustomSticker>> customStickers() async {

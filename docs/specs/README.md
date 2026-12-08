@@ -13,6 +13,7 @@ One document per work task. Numbered sequentially.
 | [006](006-diary-stickers-drawing.md) | Diary page (b): stickers & doodles | Done (build & tests via CI) |
 | [007](007-diary-voice-note.md) | Diary page (c): voice note | Done (build & tests via CI) |
 | [008](008-diary-templates-export.md) | Diary page (d): template carousel & export | Done (build & tests via CI) |
+| [009](009-moment-list-layouts.md) | Moments tab: grid or sticky-note list | Done (build & tests via CI) |
 
 ## Template
 ```markdown

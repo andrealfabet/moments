@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -13,6 +14,11 @@ import '../tag/tag_detail_screen.dart';
 
 enum _HomeView { moments, tags }
 
+/// How the Moments tab shows moments; persisted in `settings`.
+enum MomentLayout { grid, list }
+
+const _layoutKey = 'home.moment_layout';
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -23,6 +29,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = MomentsRepository.instance;
   _HomeView _view = _HomeView.moments;
+  MomentLayout _layout = MomentLayout.grid;
 
   late Future<_HomeData> _data;
 
@@ -31,6 +38,18 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _data = _load();
     _repo.revision.addListener(_reload);
+    _repo.setting(_layoutKey).then((v) {
+      if (!mounted || v == null) return;
+      setState(() => _layout = MomentLayout.values.asNameMap()[v] ?? _layout);
+    });
+  }
+
+  void _toggleLayout() {
+    final next = _layout == MomentLayout.grid
+        ? MomentLayout.list
+        : MomentLayout.grid;
+    setState(() => _layout = next);
+    _repo.setSetting(_layoutKey, next.name);
   }
 
   @override
@@ -56,16 +75,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Buang draft?'),
-        content: Text('$count item yang belum disimpan akan dihapus.'),
+        title: const Text('Discard draft?'),
+        content: Text('${itemCount(count)} not saved yet will be deleted.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Buang'),
+            child: const Text('Discard'),
           ),
         ],
       ),
@@ -94,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         TextButton.icon(
                           onPressed: _openNewMoment,
                           icon: const Icon(Icons.add, size: 20),
-                          label: const Text('Buat momen'),
+                          label: const Text('New moment'),
                           style: TextButton.styleFrom(
                             foregroundColor: Theme.of(context)
                                 .colorScheme
@@ -110,6 +129,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: _ViewSwitcher(
                     value: _view,
                     onChanged: (v) => setState(() => _view = v),
+                    trailing: _view == _HomeView.moments
+                        ? IconButton(
+                            tooltip: _layout == MomentLayout.grid
+                                ? 'Show as list'
+                                : 'Show as grid',
+                            onPressed: _toggleLayout,
+                            icon: Icon(
+                              _layout == MomentLayout.grid
+                                  ? Icons.view_agenda_outlined
+                                  : Icons.grid_view,
+                            ),
+                          )
+                        : null,
                   ),
                 ),
                 if (data != null && data.draftCount > 0)
@@ -123,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (data == null)
                   const SliverFillRemaining(child: SizedBox.shrink())
                 else if (_view == _HomeView.moments)
-                  _MomentList(items: data.moments)
+                  _MomentList(items: data.moments, layout: _layout)
                 else
                   _TagGrid(items: data.tags),
                 const SliverToBoxAdapter(child: SizedBox(height: 140)),
@@ -151,10 +183,15 @@ class _HomeData {
 }
 
 class _ViewSwitcher extends StatelessWidget {
-  const _ViewSwitcher({required this.value, required this.onChanged});
+  const _ViewSwitcher({
+    required this.value,
+    required this.onChanged,
+    this.trailing,
+  });
 
   final _HomeView value;
   final ValueChanged<_HomeView> onChanged;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -195,12 +232,14 @@ class _ViewSwitcher extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.only(left: 16, right: 8),
       child: Row(
         children: [
-          tab(_HomeView.moments, 'Momen'),
+          tab(_HomeView.moments, 'Moments'),
           const SizedBox(width: 20),
-          tab(_HomeView.tags, 'Tag'),
+          tab(_HomeView.tags, 'Tags'),
+          const Spacer(),
+          ?trailing,
         ],
       ),
     );
@@ -242,9 +281,9 @@ class _DraftBanner extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text('$count item belum disimpan')),
-              TextButton(onPressed: onDiscard, child: const Text('Buang')),
-              TextButton(onPressed: onResume, child: const Text('Lanjutkan')),
+              Expanded(child: Text('${itemCount(count)} not saved yet')),
+              TextButton(onPressed: onDiscard, child: const Text('Discard')),
+              TextButton(onPressed: onResume, child: const Text('Resume')),
             ],
           ),
         ),
@@ -279,31 +318,54 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+/// Moments as a 2-column grid of cover thumbnails, or as a list of simple
+/// sticky-note bullets without images (REQUIREMENTS FR-04).
 class _MomentList extends StatelessWidget {
-  const _MomentList({required this.items});
+  const _MomentList({required this.items, required this.layout});
 
   final List<MomentSummary> items;
+  final MomentLayout layout;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return const _EmptyState(
-        text: 'Belum ada momen.\nTekan tombol rekam untuk mengabadikan yang pertama.',
+        text:
+            'No moments yet.\nTap the record button to capture your first one.',
+      );
+    }
+    if (layout == MomentLayout.list) {
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        sliver: SliverList.separated(
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (context, i) => _MomentNote(summary: items[i], index: i),
+        ),
       );
     }
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      sliver: SliverList.separated(
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 20,
+          crossAxisSpacing: 16,
+          childAspectRatio: 0.74,
+        ),
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 28),
-        itemBuilder: (context, i) => _MomentCard(summary: items[i]),
+        itemBuilder: (context, i) => _MomentTile(summary: items[i]),
       ),
     );
   }
 }
 
-class _MomentCard extends StatelessWidget {
-  const _MomentCard({required this.summary});
+void _openMoment(BuildContext context, int id) => Navigator.of(context).push(
+  MaterialPageRoute<void>(builder: (_) => MomentDetailScreen(momentId: id)),
+);
+
+class _MomentTile extends StatelessWidget {
+  const _MomentTile({required this.summary});
 
   final MomentSummary summary;
 
@@ -312,35 +374,119 @@ class _MomentCard extends StatelessWidget {
     final m = summary.moment;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MomentDetailScreen(momentId: m.id),
-        ),
-      ),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _openMoment(context, m.id),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 4 / 3,
-            child: MediaThumb(
-              path: summary.coverPath,
-              type: summary.coverType,
-              radius: 14,
+          Expanded(
+            child: SizedBox(
+              width: double.infinity,
+              child: MediaThumb(
+                path: summary.coverPath,
+                type: summary.coverType,
+                radius: 12,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text(
             m.name,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontSize: 20),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 2),
           Text(
-            '${formatMomentDate(m.dateKey)} · ${summary.mediaCount} item',
-            style: TextStyle(color: muted, fontSize: 14),
+            '${formatMomentDate(m.dateKey)} · ${itemCount(summary.mediaCount)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 13),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Soft pastel notes, cycling through a small palette.
+const _noteColorsLight = [
+  Color(0xFFFFF1B8), // yellow
+  Color(0xFFFFE1E6), // pink
+  Color(0xFFDCE8FF), // blue
+  Color(0xFFDDF3E4), // green
+];
+const _noteColorsDark = [
+  Color(0xFF3A3420),
+  Color(0xFF3A2729),
+  Color(0xFF232C3D),
+  Color(0xFF223328),
+];
+
+class _MomentNote extends StatelessWidget {
+  const _MomentNote({required this.summary, required this.index});
+
+  final MomentSummary summary;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = summary.moment;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = dark ? _noteColorsDark : _noteColorsLight;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Material(
+      color: colors[index % colors.length],
+      elevation: dark ? 0 : 1,
+      shadowColor: const Color(0x33000000),
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(3),
+        topRight: Radius.circular(3),
+        bottomLeft: Radius.circular(3),
+        bottomRight: Radius.circular(14),
+      ),
+      child: InkWell(
+        onTap: () => _openMoment(context, m.id),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(3),
+          topRight: Radius.circular(3),
+          bottomLeft: Radius.circular(3),
+          bottomRight: Radius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m.name,
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(color: ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${formatMomentDate(m.dateKey)} · ${itemCount(summary.mediaCount)}',
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -354,7 +500,7 @@ class _TagGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return const _EmptyState(text: 'Belum ada tag.');
+      return const _EmptyState(text: 'No tags yet.');
     }
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return SliverPadding(
@@ -397,7 +543,7 @@ class _TagGrid extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
-                  '${tag.mediaCount} item',
+                  itemCount(tag.mediaCount),
                   style: TextStyle(color: muted, fontSize: 13),
                 ),
               ],
@@ -419,7 +565,7 @@ class _CaptureButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: 'Rekam momen',
+      label: 'Capture moment',
       child: Material(
         color: scheme.onSurface,
         shape: const CircleBorder(),
