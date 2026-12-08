@@ -1,0 +1,106 @@
+enum MediaType {
+  photo,
+  video,
+  file;
+
+  static MediaType fromName(String name) =>
+      MediaType.values.firstWhere((t) => t.name == name, orElse: () => file);
+
+  static MediaType fromPath(String path) {
+    final ext = path.toLowerCase().split('.').last;
+    const photos = {'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif'};
+    const videos = {'mp4', 'mov', 'm4v', '3gp', 'webm', 'mkv'};
+    if (photos.contains(ext)) return photo;
+    if (videos.contains(ext)) return video;
+    return file;
+  }
+}
+
+class Moment {
+  const Moment({
+    required this.id,
+    required this.name,
+    required this.dateKey,
+    required this.createdAt,
+    this.coverMediaId,
+  });
+
+  final int id;
+  final String name;
+  final String dateKey;
+  final int createdAt;
+  final int? coverMediaId;
+
+  factory Moment.fromRow(Map<String, Object?> r) => Moment(
+        id: r['id'] as int,
+        name: r['name'] as String,
+        dateKey: r['moment_date'] as String,
+        createdAt: r['created_at'] as int,
+        coverMediaId: r['cover_media_id'] as int?,
+      );
+}
+
+class MediaItem {
+  const MediaItem({
+    required this.id,
+    required this.type,
+    required this.path,
+    required this.capturedAt,
+    this.momentId,
+    this.originalName,
+  });
+
+  final int id;
+  final MediaType type;
+  final String path;
+  final int capturedAt;
+  final int? momentId;
+  final String? originalName;
+
+  factory MediaItem.fromRow(Map<String, Object?> r) => MediaItem(
+        id: r['id'] as int,
+        type: MediaType.fromName(r['type'] as String),
+        path: r['path'] as String,
+        capturedAt: r['captured_at'] as int,
+        momentId: r['moment_id'] as int?,
+        originalName: r['original_name'] as String?,
+      );
+}
+
+/// Row for the "Group by Moment" list.
+class MomentSummary {
+  const MomentSummary({
+    required this.moment,
+    required this.mediaCount,
+    this.coverPath,
+    this.coverType,
+  });
+
+  final Moment moment;
+  final int mediaCount;
+  final String? coverPath;
+  final MediaType? coverType;
+}
+
+/// Row for the "Group by Tag" list.
+class TagSummary {
+  const TagSummary({
+    required this.name,
+    required this.mediaCount,
+    this.coverPath,
+    this.coverType,
+  });
+
+  final String name;
+  final int mediaCount;
+  final String? coverPath;
+  final MediaType? coverType;
+}
+
+/// Media of one moment inside a tag view.
+class MomentGroup {
+  const MomentGroup({required this.moment, required this.items});
+
+  final Moment moment;
+  final List<MediaItem> items;
+}

@@ -1,0 +1,146 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/dates.dart';
+import '../../data/models.dart';
+import '../../data/repository.dart';
+import '../../widgets/media_grid.dart';
+import '../tag/tag_detail_screen.dart';
+
+class MomentDetailScreen extends StatefulWidget {
+  const MomentDetailScreen({super.key, required this.momentId});
+
+  final int momentId;
+
+  @override
+  State<MomentDetailScreen> createState() => _MomentDetailScreenState();
+}
+
+class _MomentDetailScreenState extends State<MomentDetailScreen> {
+  final _repo = MomentsRepository.instance;
+  late Future<_Data?> _data = _load();
+
+  @override
+  void initState() {
+    super.initState();
+    _repo.revision.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    _repo.revision.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => setState(() => _data = _load());
+
+  Future<_Data?> _load() async {
+    final moment = await _repo.moment(widget.momentId);
+    if (moment == null) return null;
+    return _Data(
+      moment: moment,
+      media: await _repo.mediaOfMoment(moment.id),
+      tags: await _repo.tagsOfMoment(moment.id),
+    );
+  }
+
+  Future<void> _delete(Moment moment) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus momen?'),
+        content: Text(
+            '"${moment.name}" beserta semua foto dan videonya akan dihapus dari aplikasi.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Hapus')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (mounted) Navigator.of(context).pop();
+    await _repo.deleteMoment(moment.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_Data?>(
+      future: _data,
+      builder: (context, snap) {
+        final data = snap.data;
+        final scheme = Theme.of(context).colorScheme;
+        return Scaffold(
+          appBar: AppBar(
+            actions: [
+              if (data != null)
+                PopupMenuButton<String>(
+                  tooltip: 'Lainnya',
+                  onSelected: (_) => _delete(data.moment),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'delete', child: Text('Hapus momen')),
+                  ],
+                ),
+            ],
+          ),
+          body: data == null
+              ? const SizedBox.shrink()
+              : CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(data.moment.name,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${formatMomentDate(data.moment.dateKey)} · ${data.media.length} item',
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                            if (data.tags.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final t in data.tags)
+                                    ActionChip(
+                                      label: Text(t),
+                                      onPressed: () => Navigator.of(context)
+                                          .push(MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  TagDetailScreen(tag: t))),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                      sliver: MediaGrid(items: data.media),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _Data {
+  const _Data({required this.moment, required this.media, required this.tags});
+
+  final Moment moment;
+  final List<MediaItem> media;
+  final List<String> tags;
+}

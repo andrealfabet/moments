@@ -1,0 +1,387 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../core/dates.dart';
+import '../core/tag_normalizer.dart';
+import 'database.dart';
+import 'models.dart';
+
+/// Single entry point to local data (SQLite + media files).
+/// Screens listen to [revision] and reload when it changes.
+class MomentsRepository {
+  MomentsRepository._();
+
+  static final MomentsRepository instance = MomentsRepository._();
+
+  final ValueNotifier<int> revision = ValueNotifier(0);
+
+  Database? _db;
+  Directory? _mediaDir;
+  int _fileCounter = 0;
+
+  Future<Database> get _database async {
+    if (_db != null) return _db!;
+    final docs = await getApplicationDocumentsDirectory();
+    _mediaDir = Directory(p.join(docs.path, 'media'));
+    await _mediaDir!.create(recursive: true);
+    _db = await openMomentsDatabase(docs.path);
+    return _db!;
+  }
+
+  void _changed() => revision.value++;
+
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+
+  Future<String> _newMediaPath(String sourcePath) async {
+    await _database;
+    final ext = p.extension(sourcePath).toLowerCase();
+    final name = '${_now}_${_fileCounter++}$ext';
+    return p.join(_mediaDir!.path, name);
+  }
+
+  // ---------------------------------------------------------------- draft
+
+  /// Adds a captured/picked file to the draft batch.
+  /// [move] = true for camera temp files, false for gallery files (copied).
+  Future<MediaItem> addDraft(
+    String sourcePath, {
+    MediaType? type,
+    String? originalName,
+    bool move = false,
+  }) async {
+    final db = await _database;
+    final target = await _newMediaPath(sourcePath);
+    final source = File(sourcePath);
+    if (move) {
+      try {
+        await source.rename(target);
+      } on FileSystemException {
+        await source.copy(target);
+        await source.delete();
+      }
+    } else {
+      await source.copy(target);
+    }
+    final now = _now;
+    final mediaType = type ?? MediaType.fromPath(sourcePath);
+    final id = await db.insert('media', {
+      'type': mediaType.name,
+      'path': target,
+      'original_name': originalName,
+      'captured_at': now,
+      'created_at': now,
+      'is_draft': 1,
+    });
+    _changed();
+    return MediaItem(
+      id: id,
+      type: mediaType,
+      path: target,
+      capturedAt: now,
+      originalName: originalName,
+    );
+  }
+
+  Future<List<MediaItem>> draftItems() async {
+    final db = await _database;
+    final rows = await db.query(
+      'media',
+      where: 'is_draft = 1',
+      orderBy: 'captured_at, id',
+    );
+    return rows.map(MediaItem.fromRow).toList();
+  }
+
+  Future<void> removeDraftItem(MediaItem item) async {
+    final db = await _database;
+    await db.delete('media', where: 'id = ? AND is_draft = 1', whereArgs: [item.id]);
+    await _deleteFile(item.path);
+    _changed();
+  }
+
+  Future<void> discardDraft() async {
+    final items = await draftItems();
+    final db = await _database;
+    await db.delete('media', where: 'is_draft = 1');
+    for (final item in items) {
+      await _deleteFile(item.path);
+    }
+    _changed();
+  }
+
+  /// Saves the whole draft batch into a moment with the given tags.
+  /// Uses [existingMomentId], or finds/creates a moment by name + date.
+  /// Returns the moment id.
+  Future<int> commitDraft({
+    required List<String> tags,
+    int? existingMomentId,
+    String? newMomentName,
+    DateTime? newMomentDate,
+  }) async {
+    final cleanTags = tags.map(normalizeTag).where((t) => t.isNotEmpty).toSet();
+    if (cleanTags.isEmpty) {
+      throw ArgumentError('At least one tag is required');
+    }
+    final db = await _database;
+    final momentId = await db.transaction((txn) async {
+      final now = _now;
+      int momentId;
+      if (existingMomentId != null) {
+        momentId = existingMomentId;
+      } else {
+        final name = (newMomentName ?? '').trim();
+        if (name.isEmpty) throw ArgumentError('Moment name is required');
+        final dateKey = toDateKey(newMomentDate ?? DateTime.now());
+        final nameKey = name.toLowerCase();
+        final found = await txn.query(
+          'moments',
+          columns: ['id'],
+          where: 'name_key = ? AND moment_date = ?',
+          whereArgs: [nameKey, dateKey],
+        );
+        momentId = found.isNotEmpty
+            ? found.first['id'] as int
+            : await txn.insert('moments', {
+                'name': name,
+                'name_key': nameKey,
+                'moment_date': dateKey,
+                'created_at': now,
+                'updated_at': now,
+              });
+      }
+
+      final tagIds = <int>[];
+      for (final tag in cleanTags) {
+        await txn.insert('tags', {'name': tag},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        final row = await txn.query('tags',
+            columns: ['id'], where: 'name = ?', whereArgs: [tag]);
+        tagIds.add(row.first['id'] as int);
+      }
+
+      final maxSort = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+              [momentId])) ??
+          -1;
+      final drafts = await txn.query('media',
+          columns: ['id'], where: 'is_draft = 1', orderBy: 'captured_at, id');
+      var sort = maxSort + 1;
+      for (final row in drafts) {
+        final mediaId = row['id'] as int;
+        await txn.update(
+          'media',
+          {'moment_id': momentId, 'is_draft': 0, 'sort_order': sort++},
+          where: 'id = ?',
+          whereArgs: [mediaId],
+        );
+        for (final tagId in tagIds) {
+          await txn.insert('media_tags', {'media_id': mediaId, 'tag_id': tagId},
+              conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      }
+
+      await txn.rawUpdate('''
+        UPDATE moments SET updated_at = ?,
+          cover_media_id = COALESCE(cover_media_id,
+            (SELECT id FROM media WHERE moment_id = ? AND type = 'photo'
+             ORDER BY sort_order LIMIT 1),
+            (SELECT id FROM media WHERE moment_id = ? ORDER BY sort_order LIMIT 1))
+        WHERE id = ?''', [now, momentId, momentId, momentId]);
+      return momentId;
+    });
+    _changed();
+    return momentId;
+  }
+
+  // ----------------------------------------------------------- suggestions
+
+  /// Tags matching [query]: prefix matches first, then contains; most used first.
+  /// Empty query returns the most recently used tags.
+  Future<List<String>> suggestTags(String query, {int limit = 8}) async {
+    final db = await _database;
+    final q = normalizeTag(query);
+    if (q.isEmpty) {
+      final rows = await db.rawQuery('''
+        SELECT t.name FROM tags t
+        JOIN media_tags mt ON mt.tag_id = t.id
+        JOIN media m ON m.id = mt.media_id
+        GROUP BY t.id ORDER BY MAX(m.created_at) DESC LIMIT ?''', [limit]);
+      return rows.map((r) => r['name'] as String).toList();
+    }
+    final rows = await db.rawQuery('''
+      SELECT t.name, COUNT(mt.media_id) AS uses,
+        CASE WHEN t.name LIKE ? THEN 0 ELSE 1 END AS rank
+      FROM tags t LEFT JOIN media_tags mt ON mt.tag_id = t.id
+      WHERE t.name LIKE ?
+      GROUP BY t.id ORDER BY rank, uses DESC, t.name LIMIT ?''',
+        ['$q%', '%$q%', limit]);
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  /// Moments whose name contains [query]; empty query returns the latest ones.
+  Future<List<Moment>> suggestMoments(String query, {int limit = 8}) async {
+    final db = await _database;
+    final q = query.trim().toLowerCase();
+    final rows = await db.query(
+      'moments',
+      where: q.isEmpty ? null : 'name_key LIKE ?',
+      whereArgs: q.isEmpty ? null : ['%$q%'],
+      orderBy: 'moment_date DESC, updated_at DESC',
+      limit: limit,
+    );
+    return rows.map(Moment.fromRow).toList();
+  }
+
+  // ---------------------------------------------------------------- reads
+
+  Future<List<MomentSummary>> momentSummaries() async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT mo.*,
+        (SELECT COUNT(*) FROM media WHERE moment_id = mo.id) AS media_count,
+        c.path AS cover_path, c.type AS cover_type
+      FROM moments mo
+      LEFT JOIN media c ON c.id = mo.cover_media_id
+      ORDER BY mo.moment_date DESC, mo.updated_at DESC''');
+    return rows
+        .map((r) => MomentSummary(
+              moment: Moment.fromRow(r),
+              mediaCount: r['media_count'] as int,
+              coverPath: r['cover_path'] as String?,
+              coverType: r['cover_type'] == null
+                  ? null
+                  : MediaType.fromName(r['cover_type'] as String),
+            ))
+        .toList();
+  }
+
+  Future<List<TagSummary>> tagSummaries() async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT t.name, COUNT(m.id) AS media_count,
+        (SELECT m2.path FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
+         WHERE mt2.tag_id = t.id AND m2.is_draft = 0
+         ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_path,
+        (SELECT m2.type FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
+         WHERE mt2.tag_id = t.id AND m2.is_draft = 0
+         ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_type
+      FROM tags t
+      JOIN media_tags mt ON mt.tag_id = t.id
+      JOIN media m ON m.id = mt.media_id AND m.is_draft = 0
+      GROUP BY t.id
+      ORDER BY MAX(m.created_at) DESC''');
+    return rows
+        .map((r) => TagSummary(
+              name: r['name'] as String,
+              mediaCount: r['media_count'] as int,
+              coverPath: r['cover_path'] as String?,
+              coverType: r['cover_type'] == null
+                  ? null
+                  : MediaType.fromName(r['cover_type'] as String),
+            ))
+        .toList();
+  }
+
+  Future<Moment?> moment(int id) async {
+    final db = await _database;
+    final rows = await db.query('moments', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Moment.fromRow(rows.first);
+  }
+
+  Future<List<MediaItem>> mediaOfMoment(int momentId) async {
+    final db = await _database;
+    final rows = await db.query('media',
+        where: 'moment_id = ?', whereArgs: [momentId], orderBy: 'sort_order, id');
+    return rows.map(MediaItem.fromRow).toList();
+  }
+
+  Future<List<String>> tagsOfMoment(int momentId) async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT t.name, COUNT(*) AS uses FROM tags t
+      JOIN media_tags mt ON mt.tag_id = t.id
+      JOIN media m ON m.id = mt.media_id
+      WHERE m.moment_id = ?
+      GROUP BY t.id ORDER BY uses DESC, t.name''', [momentId]);
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  /// All media with [tag], grouped by their moment (newest moment first).
+  Future<List<MomentGroup>> mediaByTag(String tag) async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT m.*, mo.id AS mo_id, mo.name AS mo_name, mo.moment_date AS mo_date,
+        mo.created_at AS mo_created, mo.cover_media_id AS mo_cover
+      FROM media m
+      JOIN media_tags mt ON mt.media_id = m.id
+      JOIN tags t ON t.id = mt.tag_id
+      JOIN moments mo ON mo.id = m.moment_id
+      WHERE t.name = ? AND m.is_draft = 0
+      ORDER BY mo.moment_date DESC, mo.id, m.sort_order''', [tag]);
+    final groups = <int, MomentGroup>{};
+    for (final r in rows) {
+      final momentId = r['mo_id'] as int;
+      final group = groups.putIfAbsent(
+        momentId,
+        () => MomentGroup(
+          moment: Moment(
+            id: momentId,
+            name: r['mo_name'] as String,
+            dateKey: r['mo_date'] as String,
+            createdAt: r['mo_created'] as int,
+            coverMediaId: r['mo_cover'] as int?,
+          ),
+          items: [],
+        ),
+      );
+      group.items.add(MediaItem.fromRow(r));
+    }
+    return groups.values.toList();
+  }
+
+  // -------------------------------------------------------------- deletes
+
+  Future<void> deleteMedia(MediaItem item) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete('media', where: 'id = ?', whereArgs: [item.id]);
+      if (item.momentId != null) {
+        await txn.rawUpdate('''
+          UPDATE moments SET cover_media_id =
+            (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1)
+          WHERE id = ? AND (cover_media_id = ? OR cover_media_id IS NULL)''',
+            [item.momentId, item.momentId, item.id]);
+      }
+      await txn.rawDelete(
+          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+    });
+    await _deleteFile(item.path);
+    _changed();
+  }
+
+  Future<void> deleteMoment(int momentId) async {
+    final items = await mediaOfMoment(momentId);
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
+      await txn.rawDelete(
+          'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)');
+    });
+    for (final item in items) {
+      await _deleteFile(item.path);
+    }
+    _changed();
+  }
+
+  Future<void> _deleteFile(String path) async {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // Already gone; nothing to do.
+    }
+  }
+}
