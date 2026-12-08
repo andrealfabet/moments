@@ -45,7 +45,39 @@ class DiaryPageData {
       .join('\n');
 }
 
-enum ElementType { photo, text }
+enum ElementType { photo, text, sticker, drawing }
+
+/// One pen stroke of a drawing element. Points and width are relative to the
+/// element width (x 0..1, y 0..aspect), so drawings scale with the element.
+class DrawStroke {
+  DrawStroke({required this.color, required this.width, required this.points});
+
+  final String color;
+  final double width;
+  final List<Offset> points;
+
+  Map<String, Object?> toJson() => {
+        'c': color,
+        'w': _round(width),
+        'p': [
+          for (final pt in points) ...[_round(pt.dx), _round(pt.dy)],
+        ],
+      };
+
+  factory DrawStroke.fromJson(Map<String, Object?> j) {
+    final raw = (j['p'] as List? ?? const []).cast<num>();
+    return DrawStroke(
+      color: j['c'] as String? ?? 'ink',
+      width: (j['w'] as num?)?.toDouble() ?? 0.02,
+      points: [
+        for (var i = 0; i + 1 < raw.length; i += 2)
+          Offset(raw[i].toDouble(), raw[i + 1].toDouble()),
+      ],
+    );
+  }
+
+  static double _round(double v) => (v * 10000).roundToDouble() / 10000;
+}
 
 enum PageFont {
   sans('Biasa', null),
@@ -87,7 +119,9 @@ class PageElement {
     this.bold = false,
     this.align = TextAlign.left,
     this.font = PageFont.sans,
-  });
+    this.sticker,
+    List<DrawStroke>? strokes,
+  }) : strokes = strokes ?? [];
 
   final String id;
   final ElementType type;
@@ -109,6 +143,12 @@ class PageElement {
   TextAlign align;
   PageFont font;
 
+  // sticker: `b:<builtin id>` or `c:<custom sticker id>`; uses [aspect]
+  String? sticker;
+
+  // drawing: strokes relative to element width; uses [aspect]
+  List<DrawStroke> strokes;
+
   static String newId() =>
       '${DateTime.now().microsecondsSinceEpoch}${math.Random().nextInt(999)}';
 
@@ -127,6 +167,14 @@ class PageElement {
           'aspect': aspect,
           'frame': frame,
         },
+        if (type == ElementType.sticker) ...{
+          'sticker': sticker,
+          'aspect': aspect,
+        },
+        if (type == ElementType.drawing) ...{
+          'aspect': aspect,
+          'strokes': [for (final s in strokes) s.toJson()],
+        },
         if (type == ElementType.text) ...{
           'text': text,
           'size': fontSize,
@@ -141,7 +189,7 @@ class PageElement {
     double d(String k, double fallback) => (j[k] as num?)?.toDouble() ?? fallback;
     return PageElement(
       id: j['id'] as String? ?? newId(),
-      type: ElementType.values.byName(j['type'] as String? ?? 'text'),
+      type: ElementType.values.asNameMap()[j['type']] ?? ElementType.text,
       x: d('x', 0.5),
       y: d('y', 0.3),
       w: d('w', 0.6),
@@ -155,6 +203,11 @@ class PageElement {
       bold: j['bold'] as bool? ?? false,
       align: TextAlign.values.asNameMap()[j['align']] ?? TextAlign.left,
       font: PageFont.values.asNameMap()[j['font']] ?? PageFont.sans,
+      sticker: j['sticker'] as String?,
+      strokes: [
+        for (final s in (j['strokes'] as List? ?? const []))
+          DrawStroke.fromJson(s as Map<String, Object?>),
+      ],
     );
   }
 }
@@ -182,6 +235,9 @@ Size elementSize(PageElement e, double pageWidth) {
     case ElementType.photo:
       final b = photoFrameWidth(e, pageWidth);
       return Size(width, (width - 2 * b) * e.aspect + 2 * b);
+    case ElementType.sticker:
+    case ElementType.drawing:
+      return Size(width, width * e.aspect);
     case ElementType.text:
       final tp = TextPainter(
         text: TextSpan(

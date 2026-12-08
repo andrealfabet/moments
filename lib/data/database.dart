@@ -1,7 +1,16 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-const _schemaVersion = 1;
+/// v1: moments, media, tags, media_tags
+/// v2: stickers (custom cutout stickers, FR-11.4)
+const _schemaVersion = 2;
+
+Future<void> _createV2(DatabaseExecutor db) => db.execute('''
+  CREATE TABLE stickers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )''');
 
 Future<Database> openMomentsDatabase(String directory) {
   return openDatabase(
@@ -49,6 +58,10 @@ Future<Database> openMomentsDatabase(String directory) {
         )''');
       batch.execute('CREATE INDEX idx_media_tags_tag ON media_tags(tag_id)');
       await batch.commit(noResult: true);
+      await _createV2(db);
+    },
+    onUpgrade: (db, oldVersion, newVersion) async {
+      if (oldVersion < 2) await _createV2(db);
     },
   );
 }

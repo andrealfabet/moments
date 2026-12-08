@@ -123,6 +123,7 @@ lib/
 ```
 <app documents>/
 ├── moments.db            # database SQLite
+├── stickers/             # PNG sticker buatan sendiri (cutout)
 └── media/                # semua foto, video, file (nama unik berbasis timestamp)
 ```
 - File dari kamera **dipindah** (bukan disalin) ke `media/` segera setelah diambil → draft aman bila app tertutup.
@@ -135,6 +136,7 @@ lib/
 | `media` | id, moment_id (NULL saat draft), type (photo/video/file), path, original_name, captured_at, created_at, is_draft, sort_order | Index pada `moment_id`, `is_draft` |
 | `tags` | id, name (UNIQUE) | Nama sudah dinormalisasi (`a-z0-9-`) |
 | `media_tags` | media_id, tag_id | PK gabungan, `ON DELETE CASCADE` |
+| `stickers` (v2) | id, path, created_at | Sticker buatan sendiri (PNG di `stickers/`), spec 006 |
 
 Foreign key aktif (`PRAGMA foreign_keys = ON`). Perubahan skema memakai `onUpgrade` dengan nomor versi.
 

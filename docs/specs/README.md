@@ -10,6 +10,7 @@ Satu dokumen per task pengerjaan. Penomoran berurutan.
 | [003](003-ci-android-build.md) | CI build Android di GitHub Actions | Selesai (aktif setelah push) |
 | [004](004-moment-first-and-edit.md) | Alur B, tambah media ke momen, edit momen | Selesai (build & test via CI) |
 | [005](005-diary-page-canvas.md) | Halaman diary (a): kanvas bebas, foto & teks | Selesai (build & test via CI) |
+| [006](006-diary-stickers-drawing.md) | Halaman diary (b): sticker & coretan | Selesai (build & test via CI) |
 
 ## Template
 ```markdown

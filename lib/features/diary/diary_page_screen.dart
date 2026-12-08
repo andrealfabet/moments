@@ -9,6 +9,8 @@ import '../../theme.dart';
 import 'diary_sheets.dart';
 import 'page_elements.dart';
 import 'page_model.dart';
+import 'sticker_cutout_screen.dart';
+import 'stickers.dart';
 
 /// Free-canvas diary page of one moment (FR-11, part a: photos + text).
 ///
@@ -36,6 +38,15 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 
   DiaryPageData _page = DiaryPageData.empty();
   Map<int, MediaItem> _media = {};
+  Map<int, String> _customStickers = {};
+  List<CustomSticker> _customStickerList = [];
+
+  // Draw mode (FR-11.2 coretan): strokes in page pixels until "Selesai".
+  bool _drawMode = false;
+  final List<DrawStroke> _liveStrokes = [];
+  String _penColor = 'ink';
+  int _penWidth = 1;
+  static const _penWidths = [0.008, 0.016, 0.032]; // page-width units
   bool _loaded = false;
   String? _selectedId;
 
@@ -72,6 +83,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   Future<void> _load() async {
     final moment = await _repo.moment(widget.momentId);
     final media = await _repo.mediaOfMoment(widget.momentId);
+    final stickers = await _repo.customStickers();
     final byId = {for (final m in media) m.id: m};
     final page = DiaryPageData.parse(moment?.notes);
     // Drop photos whose media was deleted.
@@ -80,6 +92,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     if (!mounted) return;
     setState(() {
       _media = byId;
+      _setCustomStickers(stickers);
       _page = page;
       _snapshot = page.toJson();
       _loaded = true;
@@ -140,6 +153,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         widget.momentId, _page.elements.isEmpty ? null : _snapshot);
   }
 
+  void _setCustomStickers(List<CustomSticker> list) {
+    _customStickerList = list;
+    _customStickers = {for (final s in list) s.id: s.path};
+  }
+
   // ------------------------------------------------------------ actions
 
   double get _visibleCenterY {
@@ -183,6 +201,107 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     );
     _page.elements.add(e);
     _selectedId = e.id;
+    _commit();
+  }
+
+  Future<void> _addSticker() async {
+    final choice = await showStickerSheet(context, _customStickerList);
+    if (!mounted || choice == null) return;
+    String? ref = choice.ref;
+    double aspect = 1;
+    if (choice.createFromPhoto) {
+      final photos =
+          _media.values.where((m) => m.type == MediaType.photo).toList();
+      final photo = await showPhotoPickSheet(context, photos);
+      if (!mounted || photo == null) return;
+      final created = await Navigator.of(context).push<CustomSticker>(
+          MaterialPageRoute(
+              builder: (_) => StickerCutoutScreen(photoPath: photo.path)));
+      if (!mounted || created == null) return;
+      _setCustomStickers(await _repo.customStickers());
+      ref = 'c:${created.id}';
+    }
+    if (ref == null || !mounted) return;
+    if (ref.startsWith('b:')) {
+      aspect = builtinStickerById[ref.substring(2)]?.aspect ?? 1;
+    } else {
+      final path = _customStickers[int.tryParse(ref.substring(2))];
+      if (path != null) aspect = await imageAspect(path);
+    }
+    if (!mounted) return;
+    final e = PageElement(
+      id: PageElement.newId(),
+      type: ElementType.sticker,
+      x: 0.5,
+      y: _visibleCenterY,
+      w: aspect < 0.5 ? 0.5 : 0.3,
+      sticker: ref,
+      aspect: aspect,
+    );
+    _page.elements.add(e);
+    _selectedId = e.id;
+    _commit();
+  }
+
+  // ------------------------------------------------------------ drawing
+
+  void _startDrawing() => setState(() {
+        _selectedId = null;
+        _drawMode = true;
+        _liveStrokes.clear();
+      });
+
+  void _cancelDrawing() => setState(() {
+        _drawMode = false;
+        _liveStrokes.clear();
+      });
+
+  void _drawStart(Offset p) => setState(() => _liveStrokes.add(DrawStroke(
+      color: _penColor, width: _penWidths[_penWidth] * _pageWidth, points: [p])));
+
+  void _drawUpdate(Offset p) {
+    final pts = _liveStrokes.last.points;
+    if ((p - pts.last).distance < 1.5) return;
+    setState(() => pts.add(p));
+  }
+
+  /// Turns the live strokes into one movable drawing element.
+  void _finishDrawing() {
+    if (_liveStrokes.isEmpty) return _cancelDrawing();
+    var bounds = Rect.zero;
+    var first = true;
+    double maxWidth = 0;
+    for (final s in _liveStrokes) {
+      maxWidth = math.max(maxWidth, s.width);
+      for (final p in s.points) {
+        final r = Rect.fromCenter(center: p, width: 0, height: 0);
+        bounds = first ? r : bounds.expandToInclude(r);
+        first = false;
+      }
+    }
+    bounds = bounds.inflate(maxWidth / 2 + 2);
+    if (bounds.width < 24) bounds = Rect.fromCenter(center: bounds.center, width: 24, height: bounds.height);
+    if (bounds.height < 24) bounds = Rect.fromCenter(center: bounds.center, width: bounds.width, height: 24);
+    final scale = bounds.width;
+    final e = PageElement(
+      id: PageElement.newId(),
+      type: ElementType.drawing,
+      x: bounds.center.dx / _pageWidth,
+      y: bounds.center.dy / _pageWidth,
+      w: bounds.width / _pageWidth,
+      aspect: bounds.height / bounds.width,
+      strokes: [
+        for (final s in _liveStrokes)
+          DrawStroke(
+            color: s.color,
+            width: s.width / scale,
+            points: [for (final p in s.points) (p - bounds.topLeft) / scale],
+          ),
+      ],
+    );
+    _page.elements.add(e);
+    _drawMode = false;
+    _liveStrokes.clear();
     _commit();
   }
 
@@ -324,10 +443,25 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
           : Column(
               children: [
                 Expanded(child: _buildCanvas()),
+                if (_drawMode)
+                  _DrawToolbar(
+                    color: _penColor,
+                    widthIndex: _penWidth,
+                    canUndo: _liveStrokes.isNotEmpty,
+                    onColor: (c) => setState(() => _penColor = c),
+                    onWidth: () => setState(
+                        () => _penWidth = (_penWidth + 1) % _penWidths.length),
+                    onUndoStroke: () => setState(() => _liveStrokes.removeLast()),
+                    onCancel: _cancelDrawing,
+                    onDone: _finishDrawing,
+                  )
+                else
                 _Toolbar(
                   selected: _selected,
                   onAddPhoto: _addPhoto,
                   onAddText: _addText,
+                  onAddSticker: _addSticker,
+                  onStartDraw: _startDrawing,
                   onEditText: _editText,
                   onCycleSize: _cycleSize,
                   onPickColor: _pickColor,
@@ -369,7 +503,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 
       return SingleChildScrollView(
         controller: _scroll,
-        physics: selected == null
+        physics: selected == null && !_drawMode
             ? const ClampingScrollPhysics()
             : const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.all(_margin),
@@ -402,9 +536,20 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                     ),
                   ),
                 ),
-                if (_page.elements.isEmpty)
+                if (_page.elements.isEmpty && !_drawMode)
                   const Positioned.fill(child: _EmptyPageHint()),
                 if (selected != null) ..._buildSelection(selected, w),
+                if (_drawMode)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (d) => _drawStart(d.localPosition),
+                      onPanUpdate: (d) => _drawUpdate(d.localPosition),
+                      child: CustomPaint(
+                        painter: DrawingPainter(_liveStrokes, scaleToWidth: false),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -425,7 +570,12 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         angle: e.rotation,
         child: Semantics(
           button: true,
-          label: e.type == ElementType.text ? 'Teks: ${e.text}' : 'Foto',
+          label: switch (e.type) {
+            ElementType.text => 'Teks: ${e.text}',
+            ElementType.photo => 'Foto',
+            ElementType.sticker => 'Stiker',
+            ElementType.drawing => 'Coretan',
+          },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => isSelected && e.type == ElementType.text
@@ -439,6 +589,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
               pageWidth: w,
               size: size,
               media: e.mediaId == null ? null : _media[e.mediaId],
+              customStickerPaths: _customStickers,
             ),
           ),
         ),
@@ -531,6 +682,8 @@ class _Toolbar extends StatelessWidget {
     required this.selected,
     required this.onAddPhoto,
     required this.onAddText,
+    required this.onAddSticker,
+    required this.onStartDraw,
     required this.onEditText,
     required this.onCycleSize,
     required this.onPickColor,
@@ -548,6 +701,8 @@ class _Toolbar extends StatelessWidget {
   final PageElement? selected;
   final VoidCallback onAddPhoto;
   final VoidCallback onAddText;
+  final VoidCallback onAddSticker;
+  final VoidCallback onStartDraw;
   final ValueChanged<PageElement> onEditText;
   final ValueChanged<PageElement> onCycleSize;
   final ValueChanged<PageElement> onPickColor;
@@ -570,6 +725,8 @@ class _Toolbar extends StatelessWidget {
       buttons = [
         _ToolButton(icon: Icons.add_photo_alternate_outlined, label: 'Foto', onTap: onAddPhoto),
         _ToolButton(icon: Icons.title, label: 'Teks', onTap: onAddText),
+        _ToolButton(icon: Icons.emoji_nature_outlined, label: 'Stiker', onTap: onAddSticker),
+        _ToolButton(icon: Icons.gesture, label: 'Coret', onTap: onStartDraw),
       ];
     } else {
       final alignIcon = switch (e.align) {
@@ -660,6 +817,102 @@ class _ToolButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawToolbar extends StatelessWidget {
+  const _DrawToolbar({
+    required this.color,
+    required this.widthIndex,
+    required this.canUndo,
+    required this.onColor,
+    required this.onWidth,
+    required this.onUndoStroke,
+    required this.onCancel,
+    required this.onDone,
+  });
+
+  final String color;
+  final int widthIndex;
+  final bool canUndo;
+  final ValueChanged<String> onColor;
+  final VoidCallback onWidth;
+  final VoidCallback onUndoStroke;
+  final VoidCallback onCancel;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const widthLabels = ['Tipis', 'Sedang', 'Tebal'];
+    return Material(
+      color: scheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: scheme.outline)),
+          ),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  children: [
+                    for (final entry in pageColors.entries)
+                      Semantics(
+                        button: true,
+                        selected: entry.key == color,
+                        label: 'Warna pena ${entry.key}',
+                        child: GestureDetector(
+                          onTap: () => onColor(entry.key),
+                          child: Container(
+                            width: 44,
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: entry.value,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: entry.key == color
+                                      ? scheme.onSurface
+                                      : const Color(0x33000000),
+                                  width: entry.key == color ? 3 : 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 64,
+                child: Row(children: [
+                  _ToolButton(icon: Icons.close, label: 'Batal', onTap: onCancel),
+                  _ToolButton(
+                      icon: Icons.line_weight,
+                      label: widthLabels[widthIndex],
+                      onTap: onWidth),
+                  if (canUndo)
+                    _ToolButton(
+                        icon: Icons.undo, label: 'Hapus garis', onTap: onUndoStroke),
+                  const Spacer(),
+                  _ToolButton(icon: Icons.check, label: 'Selesai', onTap: onDone),
+                ]),
+              ),
             ],
           ),
         ),

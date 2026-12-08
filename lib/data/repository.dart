@@ -28,6 +28,7 @@ class MomentsRepository {
 
   Database? _db;
   Directory? _mediaDir;
+  Directory? _stickerDir;
   int _fileCounter = 0;
 
   Future<Database> get _database async {
@@ -35,6 +36,8 @@ class MomentsRepository {
     final docs = await getApplicationDocumentsDirectory();
     _mediaDir = Directory(p.join(docs.path, 'media'));
     await _mediaDir!.create(recursive: true);
+    _stickerDir = Directory(p.join(docs.path, 'stickers'));
+    await _stickerDir!.create(recursive: true);
     _db = await openMomentsDatabase(docs.path);
     return _db!;
   }
@@ -462,6 +465,29 @@ class MomentsRepository {
     await db.update('moments', {'notes': json, 'updated_at': _now},
         where: 'id = ?', whereArgs: [momentId]);
     _changed();
+  }
+
+  // ------------------------------------------------------------- stickers
+
+  Future<List<CustomSticker>> customStickers() async {
+    final db = await _database;
+    final rows = await db.query('stickers', orderBy: 'created_at DESC');
+    return rows.map(CustomSticker.fromRow).toList();
+  }
+
+  /// Saves a PNG sticker (with transparency) and returns it.
+  Future<CustomSticker> addSticker(Uint8List png) async {
+    final db = await _database;
+    final path = p.join(_stickerDir!.path, '${_now}_${_fileCounter++}.png');
+    await File(path).writeAsBytes(png, flush: true);
+    final id = await db.insert('stickers', {'path': path, 'created_at': _now});
+    return CustomSticker(id: id, path: path);
+  }
+
+  Future<void> deleteSticker(CustomSticker sticker) async {
+    final db = await _database;
+    await db.delete('stickers', where: 'id = ?', whereArgs: [sticker.id]);
+    await _deleteFile(sticker.path);
   }
 
   // -------------------------------------------------------------- deletes

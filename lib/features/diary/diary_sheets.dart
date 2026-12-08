@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../widgets/media_thumb.dart';
 import 'page_model.dart';
+import 'stickers.dart';
 
 /// Edit the content of a text element. Returns `null` when cancelled.
 Future<String?> showTextEditSheet(BuildContext context, String initial) {
@@ -151,4 +154,119 @@ Future<String?> showColorSheet(BuildContext context, String current) {
       ),
     ),
   );
+}
+
+/// Result of the sticker sheet: a sticker reference (`b:<id>` / `c:<id>`),
+/// or [createFromPhoto] when the user wants to cut out a new one.
+class StickerChoice {
+  const StickerChoice.sticker(String this.ref) : createFromPhoto = false;
+
+  const StickerChoice.create()
+      : ref = null,
+        createFromPhoto = true;
+
+  final String? ref;
+  final bool createFromPhoto;
+}
+
+Future<StickerChoice?> showStickerSheet(
+    BuildContext context, List<CustomSticker> custom) {
+  return showModalBottomSheet<StickerChoice>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => ConstrainedBox(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+      child: _StickerSheet(custom: custom),
+    ),
+  );
+}
+
+class _StickerSheet extends StatelessWidget {
+  const _StickerSheet({required this.custom});
+
+  final List<CustomSticker> custom;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget cell(String label, Widget child, StickerChoice choice) => Semantics(
+          button: true,
+          label: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => Navigator.pop(context, choice),
+            child: Padding(padding: const EdgeInsets.all(10), child: child),
+          ),
+        );
+
+    return CustomScrollView(
+      shrinkWrap: true,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          sliver: SliverToBoxAdapter(
+            child: Row(children: [
+              Expanded(
+                  child: Text('Stiker',
+                      style: Theme.of(context).textTheme.titleLarge)),
+              TextButton.icon(
+                onPressed: () =>
+                    Navigator.pop(context, const StickerChoice.create()),
+                icon: const Icon(Icons.content_cut, size: 18),
+                label: const Text('Buat dari foto'),
+                style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+              ),
+            ]),
+          ),
+        ),
+        if (custom.isNotEmpty) ...[
+          _label(context, 'Punyaku'),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverGrid.count(
+              crossAxisCount: 4,
+              children: [
+                for (final s in custom)
+                  cell('Stiker buatan sendiri',
+                      Image.file(File(s.path), fit: BoxFit.contain, cacheWidth: 200),
+                      StickerChoice.sticker('c:${s.id}')),
+              ],
+            ),
+          ),
+        ],
+        _label(context, 'Bawaan'),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+          sliver: SliverGrid.count(
+            crossAxisCount: 4,
+            children: [
+              for (final s in builtinStickers)
+                cell(
+                  s.label,
+                  Center(
+                    child: AspectRatio(
+                      aspectRatio: 1 / s.aspect,
+                      child: CustomPaint(painter: BuiltinStickerPainter(s)),
+                    ),
+                  ),
+                  StickerChoice.sticker('b:${s.id}'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _label(BuildContext context, String text) => SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+        sliver: SliverToBoxAdapter(
+          child: Text(text,
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13)),
+        ),
+      );
 }

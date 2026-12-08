@@ -109,3 +109,14 @@ class MomentGroup {
   final Moment moment;
   final List<MediaItem> items;
 }
+
+/// A custom sticker cut out from a photo (FR-11.4).
+class CustomSticker {
+  const CustomSticker({required this.id, required this.path});
+
+  final int id;
+  final String path;
+
+  factory CustomSticker.fromRow(Map<String, Object?> r) =>
+      CustomSticker(id: r['id'] as int, path: r['path'] as String);
+}

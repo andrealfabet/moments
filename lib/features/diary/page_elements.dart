@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import 'page_model.dart';
+import 'stickers.dart';
 
 /// Paper color of the diary page. Stays light in dark mode, like real paper.
 const pagePaper = Color(0xFFFCFBF8);
@@ -19,6 +20,7 @@ class PageElementView extends StatelessWidget {
     required this.pageWidth,
     required this.size,
     this.media,
+    this.customStickerPaths = const {},
   });
 
   final PageElement element;
@@ -26,10 +28,35 @@ class PageElementView extends StatelessWidget {
   final Size size;
   final MediaItem? media;
 
+  /// Custom sticker id → PNG path.
+  final Map<int, String> customStickerPaths;
+
   @override
   Widget build(BuildContext context) {
     final e = element;
     switch (e.type) {
+      case ElementType.drawing:
+        return CustomPaint(painter: DrawingPainter(e.strokes));
+      case ElementType.sticker:
+        final ref = e.sticker ?? '';
+        if (ref.startsWith('b:')) {
+          final builtin = builtinStickerById[ref.substring(2)];
+          if (builtin != null) {
+            return CustomPaint(painter: BuiltinStickerPainter(builtin));
+          }
+        } else if (ref.startsWith('c:')) {
+          final path = customStickerPaths[int.tryParse(ref.substring(2))];
+          if (path != null) {
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            return Image.file(
+              File(path),
+              fit: BoxFit.contain,
+              cacheWidth: ((size.width * dpr) / 160).ceil() * 160,
+              gaplessPlayback: true,
+            );
+          }
+        }
+        return const _MissingSticker();
       case ElementType.text:
         return Text(
           e.text.isEmpty ? ' ' : e.text,
@@ -90,4 +117,58 @@ Future<double> imageAspect(String path) {
   });
   stream.addListener(listener);
   return completer.future;
+}
+
+class _MissingSticker extends StatelessWidget {
+  const _MissingSticker();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0x33000000)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+      );
+}
+
+/// Paints drawing strokes; coordinates are relative to the widget width.
+class DrawingPainter extends CustomPainter {
+  const DrawingPainter(this.strokes, {this.scaleToWidth = true});
+
+  final List<DrawStroke> strokes;
+
+  /// `true`: points are relative (0..1 of width). `false`: points are pixels.
+  final bool scaleToWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = scaleToWidth ? size.width : 1.0;
+    for (final s in strokes) {
+      final paint = Paint()
+        ..color = pageColors[s.color] ?? const Color(0xFF141414)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s.width * k
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final pts = s.points;
+      if (pts.isEmpty) continue;
+      if (pts.length == 1) {
+        canvas.drawCircle(pts.first * k, s.width * k / 2,
+            Paint()..color = paint.color);
+        continue;
+      }
+      // Smooth with quadratic curves through mid-points.
+      final path = Path()..moveTo(pts[0].dx * k, pts[0].dy * k);
+      for (var i = 1; i < pts.length - 1; i++) {
+        final mid = (pts[i] + pts[i + 1]) / 2;
+        path.quadraticBezierTo(
+            pts[i].dx * k, pts[i].dy * k, mid.dx * k, mid.dy * k);
+      }
+      path.lineTo(pts.last.dx * k, pts.last.dy * k);
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(DrawingPainter old) => true;
 }

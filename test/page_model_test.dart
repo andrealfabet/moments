@@ -89,4 +89,49 @@ void main() {
       expect(pageHeight([low], 400, 560), greaterThan(3 * 400));
     });
   });
+
+  group('sticker & drawing', () {
+    test('sticker and drawing round-trip', () {
+      final page = DiaryPageData([
+        PageElement(
+            id: 's', type: ElementType.sticker, x: 0.2, y: 0.3, w: 0.3,
+            sticker: 'b:heart', aspect: 0.28),
+        PageElement(
+          id: 'd',
+          type: ElementType.drawing,
+          x: 0.5,
+          y: 0.5,
+          w: 0.4,
+          aspect: 0.5,
+          strokes: [
+            DrawStroke(color: 'red', width: 0.02, points: const [
+              Offset(0.1, 0.1),
+              Offset(0.5, 0.25),
+              Offset(0.9, 0.4),
+            ]),
+          ],
+        ),
+      ]);
+      final copy = DiaryPageData.parse(page.toJson());
+      expect(copy.elements[0].sticker, 'b:heart');
+      expect(copy.elements[0].aspect, 0.28);
+      final d = copy.elements[1];
+      expect(d.type, ElementType.drawing);
+      expect(d.strokes.single.color, 'red');
+      expect(d.strokes.single.points, hasLength(3));
+      expect(d.strokes.single.points[1].dx, closeTo(0.5, 1e-4));
+    });
+
+    test('sticker and drawing size follow width and aspect', () {
+      final e = PageElement(
+          id: 's', type: ElementType.sticker, x: 0.5, y: 0.5, w: 0.5, aspect: 0.5);
+      expect(elementSize(e, 400), const Size(200, 100));
+    });
+
+    test('unknown element type falls back to text instead of crashing', () {
+      final page = DiaryPageData.parse(
+          '{"v":1,"elements":[{"id":"x","type":"future-type","x":0.5,"y":0.5,"w":0.5}]}');
+      expect(page.elements.single.type, ElementType.text);
+    });
+  });
 }
