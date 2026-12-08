@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'features/home/home_screen.dart';
 import 'theme.dart';
+import 'widgets/black_hole.dart';
 
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -17,6 +18,9 @@ class MomentsApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       home: const HomeScreen(),
+      // Lets the black-hole animation capture the current screen (spec 017).
+      builder: (context, child) =>
+          RepaintBoundary(key: screenBoundaryKey, child: child),
     );
   }
 }
