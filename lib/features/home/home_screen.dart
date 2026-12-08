@@ -8,7 +8,7 @@ import '../../data/repository.dart';
 import '../../theme.dart';
 import '../../widgets/black_hole.dart';
 import '../../widgets/brand_mark.dart';
-import '../../widgets/capture_ring.dart';
+import '../../widgets/capture_button.dart';
 import '../../widgets/media_thumb.dart';
 import '../capture/capture_flow.dart';
 import '../lock/lock_flow.dart';
@@ -180,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: CaptureRing(onPressed: _openCapture),
+      floatingActionButton: CaptureButton(onPressed: _openCapture),
     );
   }
 }

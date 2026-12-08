@@ -36,3 +36,4 @@ Every piece of feedback is recorded here (docs/WORKFLOW.md, step 0): what was sa
 | F-22 | 2026-12-08 | Long-press photo/file/video → checkboxes to delete several | Chat | Selection mode with checkboxes + delete | Done | Spec 016, Canvas: App screens rows 6–8 |
 | F-23 | 2026-12-08 | Delete animation: the screen is sucked into a black hole at the top-right corner, like cloth being pulled | Chat | Black-hole warp animation (GPU shader) on delete | Done | Spec 017, Canvas: App screens rows 6–8 |
 | F-24 | 2026-12-08 | Capture button like the Chrome logo: transparent center, ring with a gradient in the moments logo colors | Chat | Option C chosen: red / ink / sand ring | Done | Spec 014 (option C), Canvas: App screens rows 6–8 |
+| F-25 | 2026-12-08 | The ring capture button looks bad — use the OpenMoji "camera" emoji instead | Chat | OpenMoji camera (1F4F7) on a 72 px paper circle with a soft shadow; ring removed | Done | Spec 014, Canvas: App screens |

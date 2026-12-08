@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v2.0 — under discussion |
+| Status | Draft v2.1 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -513,6 +513,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Tag filter + multi-select delete in moment detail | Feedback F-21/F-22 |
 | 2026-12-08 | Black-hole delete animation (GPU shader, top-right corner) | Feedback F-23 |
 | 2026-12-08 | Capture button: Chrome-style ring, option C (red / ink / sand) | Feedback F-24 |
+| 2026-12-08 | Capture button = OpenMoji "camera" emoji on a paper circle (replaces the ring) | Feedback F-25 |
 
 ---
 
@@ -540,3 +541,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.8 | 2026-12-08 | OpenMoji stickers implemented (spec 013) |
 | 1.9 | 2026-12-08 | Open Question 30: feedback F-15 … F-24 design proposals |
 | 2.0 | 2026-12-08 | Specs 014–017 implemented: sticky-note colors & swipe, delete keeps media, PIN lock, tag filter, multi-select, black-hole animation, capture ring |
+| 2.1 | 2026-12-08 | Capture button: OpenMoji camera (F-25) |
