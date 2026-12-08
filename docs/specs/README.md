@@ -9,6 +9,7 @@ Satu dokumen per task pengerjaan. Penomoran berurutan.
 | [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Selesai (build & test belum diverifikasi) |
 | [003](003-ci-android-build.md) | CI build Android di GitHub Actions | Selesai (aktif setelah push) |
 | [004](004-moment-first-and-edit.md) | Alur B, tambah media ke momen, edit momen | Selesai (build & test via CI) |
+| [005](005-diary-page-canvas.md) | Halaman diary (a): kanvas bebas, foto & teks | Selesai (build & test via CI) |
 
 ## Template
 ```markdown

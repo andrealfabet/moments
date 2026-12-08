@@ -68,7 +68,7 @@ Moment (nama + tanggal)          Tag (lowercase, unik)
 | **Media** | id, moment_id, tipe (foto/video/file), path lokal, waktu ambil, caption (opsional) | Satu media milik **satu** momen. **Wajib** punya momen. |
 | **Tag** | id, nama | Selalu **lowercase**, di-trim, spasi diganti `-` (dash). Nama tag unik. Setiap media **wajib** punya minimal 1 tag. |
 | **MediaTag** | media_id, tag_id | Satu media bisa punya banyak tag; satu tag bisa dipakai banyak media. |
-| **NotePage** | id, moment_id, mode (template / bebas), template_id, rasio halaman, elements (JSON), updated_at | **Satu per momen.** Setiap elemen: tipe, x, y, lebar, tinggi, rotasi, urutan lapisan (z), data (teks / media_id / sticker_id / stroke / audio). |
+| **NotePage** | Disimpan sebagai JSON di kolom `moments.notes` (bukan tabel terpisah): mode, template_id, elements | **Satu per momen.** Setiap elemen: tipe, x, y, lebar, tinggi, rotasi, urutan lapisan (z), data (teks / media_id / sticker_id / stroke / audio). |
 | **Sticker** | id, sumber (bawaan / buatan sendiri), pack, nama, path aset | Sticker bawaan disertakan di aplikasi; sticker buatan sendiri hasil cutout disimpan lokal dan bisa dipakai ulang. |
 | **VoiceNote** | id, moment_id, path audio, durasi, waveform | Disimpan lokal, ikut backup. |
 

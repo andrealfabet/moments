@@ -1,0 +1,210 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../theme.dart';
+
+/// Diary page document (FR-11). Stored as JSON in `moments.notes`.
+///
+/// Coordinates are in **page-width units**: x = 0..1 across the page,
+/// y = 0..∞ down the page (the page grows downward). Sizes (width, font size)
+/// use the same unit, so the layout is identical on every screen width.
+/// List order = paint order (last = front).
+class DiaryPageData {
+  DiaryPageData(this.elements);
+
+  factory DiaryPageData.empty() => DiaryPageData([]);
+
+  final List<PageElement> elements;
+
+  static const currentVersion = 1;
+
+  factory DiaryPageData.parse(String? json) {
+    if (json == null || json.isEmpty) return DiaryPageData.empty();
+    try {
+      final map = jsonDecode(json) as Map<String, Object?>;
+      final list = (map['elements'] as List?) ?? const [];
+      return DiaryPageData([
+        for (final e in list) PageElement.fromJson(e as Map<String, Object?>),
+      ]);
+    } on FormatException {
+      return DiaryPageData.empty();
+    }
+  }
+
+  String toJson() => jsonEncode({
+        'v': currentVersion,
+        'elements': [for (final e in elements) e.toJson()],
+      });
+
+  /// Plain text of all text elements (for search, FR-06).
+  String get plainText => elements
+      .where((e) => e.type == ElementType.text)
+      .map((e) => e.text)
+      .join('\n');
+}
+
+enum ElementType { photo, text }
+
+enum PageFont {
+  sans('Biasa', null),
+  display('Judul', displayFont);
+
+  const PageFont(this.label, this.family);
+
+  final String label;
+  final String? family;
+}
+
+/// Text colors available on the page (limited palette, REQUIREMENTS 8).
+const pageColors = <String, Color>{
+  'ink': AppColors.ink,
+  'grey': Color(0xFF6B6862),
+  'red': AppColors.accent,
+  'blue': Color(0xFF2F4BFF),
+  'green': Color(0xFF2E7D5B),
+  'white': Color(0xFFFFFFFF),
+};
+
+/// Font size presets (page-width units). On a 360 px page: 14, 18, 27, 40 px.
+const fontSizePresets = <double>[0.04, 0.05, 0.075, 0.11];
+
+class PageElement {
+  PageElement({
+    required this.id,
+    required this.type,
+    required this.x,
+    required this.y,
+    required this.w,
+    this.rotation = 0,
+    this.mediaId,
+    this.aspect = 1,
+    this.frame = true,
+    this.text = '',
+    this.fontSize = 0.05,
+    this.color = 'ink',
+    this.bold = false,
+    this.align = TextAlign.left,
+    this.font = PageFont.sans,
+  });
+
+  final String id;
+  final ElementType type;
+  double x;
+  double y;
+  double w;
+  double rotation;
+
+  // photo
+  int? mediaId;
+  double aspect; // height / width of the image
+  bool frame; // white "pasted photo" border
+
+  // text
+  String text;
+  double fontSize;
+  String color;
+  bool bold;
+  TextAlign align;
+  PageFont font;
+
+  static String newId() =>
+      '${DateTime.now().microsecondsSinceEpoch}${math.Random().nextInt(999)}';
+
+  PageElement copyWith({String? id, double? x, double? y}) =>
+      PageElement.fromJson({...toJson(), 'id': id ?? this.id, 'x': x ?? this.x, 'y': y ?? this.y});
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'type': type.name,
+        'x': x,
+        'y': y,
+        'w': w,
+        'rot': rotation,
+        if (type == ElementType.photo) ...{
+          'mediaId': mediaId,
+          'aspect': aspect,
+          'frame': frame,
+        },
+        if (type == ElementType.text) ...{
+          'text': text,
+          'size': fontSize,
+          'color': color,
+          'bold': bold,
+          'align': align.name,
+          'font': font.name,
+        },
+      };
+
+  factory PageElement.fromJson(Map<String, Object?> j) {
+    double d(String k, double fallback) => (j[k] as num?)?.toDouble() ?? fallback;
+    return PageElement(
+      id: j['id'] as String? ?? newId(),
+      type: ElementType.values.byName(j['type'] as String? ?? 'text'),
+      x: d('x', 0.5),
+      y: d('y', 0.3),
+      w: d('w', 0.6),
+      rotation: d('rot', 0),
+      mediaId: j['mediaId'] as int?,
+      aspect: d('aspect', 1),
+      frame: j['frame'] as bool? ?? true,
+      text: j['text'] as String? ?? '',
+      fontSize: d('size', 0.05),
+      color: j['color'] as String? ?? 'ink',
+      bold: j['bold'] as bool? ?? false,
+      align: TextAlign.values.asNameMap()[j['align']] ?? TextAlign.left,
+      font: PageFont.values.asNameMap()[j['font']] ?? PageFont.sans,
+    );
+  }
+}
+
+/// Text style of a text element for a page of [pageWidth] px.
+TextStyle elementTextStyle(PageElement e, double pageWidth) => TextStyle(
+      fontFamily: e.font.family,
+      fontSize: e.fontSize * pageWidth,
+      height: 1.3,
+      fontWeight: e.bold ? FontWeight.w700 : FontWeight.w400,
+      color: pageColors[e.color] ?? AppColors.ink,
+      letterSpacing: e.font == PageFont.display ? -0.2 : 0,
+    );
+
+/// Border width of a framed photo (px).
+double photoFrameWidth(PageElement e, double pageWidth) =>
+    e.frame ? math.max(3, e.w * pageWidth * 0.035) : 0;
+
+/// Unrotated size of an element in px. Text is measured with the same style
+/// and width used for painting, ignoring the system text scale so the page
+/// looks the same everywhere.
+Size elementSize(PageElement e, double pageWidth) {
+  final width = e.w * pageWidth;
+  switch (e.type) {
+    case ElementType.photo:
+      final b = photoFrameWidth(e, pageWidth);
+      return Size(width, (width - 2 * b) * e.aspect + 2 * b);
+    case ElementType.text:
+      final tp = TextPainter(
+        text: TextSpan(
+            text: e.text.isEmpty ? ' ' : e.text,
+            style: elementTextStyle(e, pageWidth)),
+        textAlign: e.align,
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+      )..layout(maxWidth: width);
+      final h = tp.height;
+      tp.dispose();
+      return Size(width, h);
+  }
+}
+
+/// Page height (px): lowest element bound + room to keep writing, never
+/// shorter than [minHeight].
+double pageHeight(List<PageElement> elements, double pageWidth, double minHeight) {
+  var bottom = 0.0;
+  for (final e in elements) {
+    final s = elementSize(e, pageWidth);
+    final radius = math.sqrt(s.width * s.width + s.height * s.height) / 2;
+    bottom = math.max(bottom, e.y * pageWidth + radius);
+  }
+  return math.max(minHeight, bottom + pageWidth * 0.5);
+}

@@ -1,0 +1,669 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/repository.dart';
+import '../../theme.dart';
+import 'diary_sheets.dart';
+import 'page_elements.dart';
+import 'page_model.dart';
+
+/// Free-canvas diary page of one moment (FR-11, part a: photos + text).
+///
+/// - Tap an element to select it; tap empty paper to deselect.
+/// - Selected element: drag to move, two fingers to scale/rotate, or the
+///   corner handle to scale/rotate with one finger. Page scrolling is paused
+///   while something is selected so gestures never fight the scroll.
+/// - Every change is pushed to the undo history and autosaved (debounced).
+class DiaryPageScreen extends StatefulWidget {
+  const DiaryPageScreen({super.key, required this.momentId});
+
+  final int momentId;
+
+  @override
+  State<DiaryPageScreen> createState() => _DiaryPageScreenState();
+}
+
+class _DiaryPageScreenState extends State<DiaryPageScreen> {
+  static const _margin = 16.0;
+  static const _maxHistory = 50;
+
+  final _repo = MomentsRepository.instance;
+  final _scroll = ScrollController();
+  final _pageKey = GlobalKey();
+
+  DiaryPageData _page = DiaryPageData.empty();
+  Map<int, MediaItem> _media = {};
+  bool _loaded = false;
+  String? _selectedId;
+
+  final List<String> _undo = [];
+  final List<String> _redo = [];
+  String _snapshot = DiaryPageData.empty().toJson();
+  Timer? _saveTimer;
+
+  double _pageWidth = 0;
+  double _viewportHeight = 0;
+
+  // Gesture state.
+  PageElement? _start;
+  Offset _startFocal = Offset.zero;
+  Offset _handleCenter = Offset.zero;
+  Offset _handleStartVector = const Offset(1, 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer!.cancel();
+      _saveNow();
+    }
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final moment = await _repo.moment(widget.momentId);
+    final media = await _repo.mediaOfMoment(widget.momentId);
+    final byId = {for (final m in media) m.id: m};
+    final page = DiaryPageData.parse(moment?.notes);
+    // Drop photos whose media was deleted.
+    page.elements.removeWhere(
+        (e) => e.type == ElementType.photo && !byId.containsKey(e.mediaId));
+    if (!mounted) return;
+    setState(() {
+      _media = byId;
+      _page = page;
+      _snapshot = page.toJson();
+      _loaded = true;
+    });
+  }
+
+  // ------------------------------------------------------------ history
+
+  PageElement? get _selected {
+    for (final e in _page.elements) {
+      if (e.id == _selectedId) return e;
+    }
+    return null;
+  }
+
+  /// Records the current state as one undo step and schedules a save.
+  void _commit() {
+    final next = _page.toJson();
+    if (next == _snapshot) {
+      setState(() {});
+      return;
+    }
+    _undo.add(_snapshot);
+    if (_undo.length > _maxHistory) _undo.removeAt(0);
+    _redo.clear();
+    _snapshot = next;
+    _scheduleSave();
+    setState(() {});
+  }
+
+  void _restore(String json) {
+    _page = DiaryPageData.parse(json);
+    _snapshot = json;
+    if (_selected == null) _selectedId = null;
+    _scheduleSave();
+    setState(() {});
+  }
+
+  void _undoStep() {
+    if (_undo.isEmpty) return;
+    _redo.add(_snapshot);
+    _restore(_undo.removeLast());
+  }
+
+  void _redoStep() {
+    if (_redo.isEmpty) return;
+    _undo.add(_snapshot);
+    _restore(_redo.removeLast());
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 500), _saveNow);
+  }
+
+  void _saveNow() {
+    _repo.saveNotes(
+        widget.momentId, _page.elements.isEmpty ? null : _snapshot);
+  }
+
+  // ------------------------------------------------------------ actions
+
+  double get _visibleCenterY {
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    return math.max(0.15, (offset + _viewportHeight * 0.4 - _margin) / _pageWidth);
+  }
+
+  void _select(PageElement? e) => setState(() => _selectedId = e?.id);
+
+  Future<void> _addText() async {
+    final e = PageElement(
+      id: PageElement.newId(),
+      type: ElementType.text,
+      x: 0.5,
+      y: _visibleCenterY,
+      w: 0.8,
+    );
+    final text = await showTextEditSheet(context, '');
+    if (!mounted || text == null || text.trim().isEmpty) return;
+    e.text = text.trimRight();
+    _page.elements.add(e);
+    _selectedId = e.id;
+    _commit();
+  }
+
+  Future<void> _addPhoto() async {
+    final photos =
+        _media.values.where((m) => m.type == MediaType.photo).toList();
+    final picked = await showPhotoPickSheet(context, photos);
+    if (!mounted || picked == null) return;
+    final aspect = await imageAspect(picked.path);
+    if (!mounted) return;
+    final e = PageElement(
+      id: PageElement.newId(),
+      type: ElementType.photo,
+      x: 0.5,
+      y: _visibleCenterY,
+      w: 0.62,
+      mediaId: picked.id,
+      aspect: aspect,
+    );
+    _page.elements.add(e);
+    _selectedId = e.id;
+    _commit();
+  }
+
+  Future<void> _editText(PageElement e) async {
+    final text = await showTextEditSheet(context, e.text);
+    if (!mounted || text == null) return;
+    if (text.trim().isEmpty) {
+      _delete(e);
+    } else {
+      e.text = text.trimRight();
+      _commit();
+    }
+  }
+
+  void _delete(PageElement e) {
+    _page.elements.remove(e);
+    _selectedId = null;
+    _commit();
+  }
+
+  void _duplicate(PageElement e) {
+    final copy = e.copyWith(id: PageElement.newId(), x: e.x + 0.04, y: e.y + 0.04);
+    _page.elements.insert(_page.elements.indexOf(e) + 1, copy);
+    _selectedId = copy.id;
+    _commit();
+  }
+
+  void _toFront(PageElement e) {
+    _page.elements
+      ..remove(e)
+      ..add(e);
+    _commit();
+  }
+
+  void _toBack(PageElement e) {
+    _page.elements
+      ..remove(e)
+      ..insert(0, e);
+    _commit();
+  }
+
+  void _cycleSize(PageElement e) {
+    final i = fontSizePresets.indexWhere((s) => s > e.fontSize + 0.001);
+    e.fontSize = fontSizePresets[i == -1 ? 0 : i];
+    _commit();
+  }
+
+  void _cycleAlign(PageElement e) {
+    e.align = switch (e.align) {
+      TextAlign.left => TextAlign.center,
+      TextAlign.center => TextAlign.right,
+      _ => TextAlign.left,
+    };
+    _commit();
+  }
+
+  Future<void> _pickColor(PageElement e) async {
+    final color = await showColorSheet(context, e.color);
+    if (color == null) return;
+    e.color = color;
+    _commit();
+  }
+
+  // ------------------------------------------------------------ gestures
+
+  void _gestureStart(PageElement e, Offset focal) {
+    _start = PageElement.fromJson(e.toJson());
+    _startFocal = focal;
+  }
+
+  void _gestureUpdate(PageElement e, ScaleUpdateDetails d) {
+    final s = _start;
+    if (s == null) return;
+    final delta = (d.focalPoint - _startFocal) / _pageWidth;
+    e.x = (s.x + delta.dx).clamp(0.0, 1.0);
+    e.y = math.max(0, s.y + delta.dy);
+    if (d.pointerCount >= 2) {
+      _applyScale(e, s, d.scale);
+      e.rotation = _snapRotation(s.rotation + d.rotation);
+    }
+    setState(() {});
+  }
+
+  void _handleStart(PageElement e, DragStartDetails d) {
+    _start = PageElement.fromJson(e.toJson());
+    final box = _pageKey.currentContext!.findRenderObject()! as RenderBox;
+    _handleCenter =
+        box.localToGlobal(Offset(e.x * _pageWidth, e.y * _pageWidth));
+    _handleStartVector = d.globalPosition - _handleCenter;
+  }
+
+  void _handleUpdate(PageElement e, DragUpdateDetails d) {
+    final s = _start;
+    if (s == null || _handleStartVector.distance < 1) return;
+    final v = d.globalPosition - _handleCenter;
+    _applyScale(e, s, v.distance / _handleStartVector.distance);
+    e.rotation =
+        _snapRotation(s.rotation + v.direction - _handleStartVector.direction);
+    setState(() {});
+  }
+
+  void _applyScale(PageElement e, PageElement start, double factor) {
+    e.w = (start.w * factor).clamp(0.12, 1.6);
+    e.fontSize = start.fontSize * (e.w / start.w);
+  }
+
+  /// Snaps to straight angles within ±3°.
+  double _snapRotation(double r) {
+    const snap = 3 * math.pi / 180;
+    final quarter = (r / (math.pi / 2)).roundToDouble() * (math.pi / 2);
+    return (r - quarter).abs() < snap ? quarter : r;
+  }
+
+  // ------------------------------------------------------------ build
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF0D0D0D) : const Color(0xFFEEECE7),
+      appBar: AppBar(
+        backgroundColor: dark ? const Color(0xFF0D0D0D) : const Color(0xFFEEECE7),
+        title: const Text('Halaman diary'),
+        actions: [
+          IconButton(
+            tooltip: 'Urungkan',
+            onPressed: _undo.isEmpty ? null : _undoStep,
+            icon: const Icon(Icons.undo),
+          ),
+          IconButton(
+            tooltip: 'Ulangi',
+            onPressed: _redo.isEmpty ? null : _redoStep,
+            icon: const Icon(Icons.redo),
+          ),
+        ],
+      ),
+      body: !_loaded
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
+                Expanded(child: _buildCanvas()),
+                _Toolbar(
+                  selected: _selected,
+                  onAddPhoto: _addPhoto,
+                  onAddText: _addText,
+                  onEditText: _editText,
+                  onCycleSize: _cycleSize,
+                  onPickColor: _pickColor,
+                  onToggleBold: (e) {
+                    e.bold = !e.bold;
+                    _commit();
+                  },
+                  onCycleAlign: _cycleAlign,
+                  onToggleFont: (e) {
+                    e.font = e.font == PageFont.sans
+                        ? PageFont.display
+                        : PageFont.sans;
+                    _commit();
+                  },
+                  onToggleFrame: (e) {
+                    e.frame = !e.frame;
+                    _commit();
+                  },
+                  onFront: _toFront,
+                  onBack: _toBack,
+                  onDuplicate: _duplicate,
+                  onDelete: _delete,
+                  onDone: () => _select(null),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildCanvas() {
+    return LayoutBuilder(builder: (context, constraints) {
+      _pageWidth = constraints.maxWidth - _margin * 2;
+      _viewportHeight = constraints.maxHeight;
+      final w = _pageWidth;
+      final minHeight =
+          math.max(w * 1.4, constraints.maxHeight - _margin * 2);
+      final height = pageHeight(_page.elements, w, minHeight);
+      final selected = _selected;
+
+      return SingleChildScrollView(
+        controller: _scroll,
+        physics: selected == null
+            ? const ClampingScrollPhysics()
+            : const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(_margin),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _select(null),
+          child: Container(
+            key: _pageKey,
+            width: w,
+            height: height,
+            decoration: const BoxDecoration(
+              color: pagePaper,
+              boxShadow: [
+                BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 2)),
+              ],
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: ClipRect(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (final e in _page.elements) _buildElement(e, w),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_page.elements.isEmpty)
+                  const Positioned.fill(child: _EmptyPageHint()),
+                if (selected != null) ..._buildSelection(selected, w),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _buildElement(PageElement e, double w) {
+    final size = elementSize(e, w);
+    final isSelected = e.id == _selectedId;
+    return Positioned(
+      left: e.x * w - size.width / 2,
+      top: e.y * w - size.height / 2,
+      width: size.width,
+      height: size.height,
+      child: Transform.rotate(
+        angle: e.rotation,
+        child: Semantics(
+          button: true,
+          label: e.type == ElementType.text ? 'Teks: ${e.text}' : 'Foto',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => isSelected && e.type == ElementType.text
+                ? _editText(e)
+                : _select(e),
+            onScaleStart: isSelected ? (d) => _gestureStart(e, d.focalPoint) : null,
+            onScaleUpdate: isSelected ? (d) => _gestureUpdate(e, d) : null,
+            onScaleEnd: isSelected ? (_) => _commit() : null,
+            child: PageElementView(
+              element: e,
+              pageWidth: w,
+              size: size,
+              media: e.mediaId == null ? null : _media[e.mediaId],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildSelection(PageElement e, double w) {
+    final size = elementSize(e, w);
+    const pad = 6.0;
+    final center = Offset(e.x * w, e.y * w);
+    final corner = center +
+        _rotate(Offset(size.width / 2 + pad, size.height / 2 + pad), e.rotation);
+    return [
+      Positioned(
+        left: center.dx - size.width / 2 - pad,
+        top: center.dy - size.height / 2 - pad,
+        width: size.width + pad * 2,
+        height: size.height + pad * 2,
+        child: IgnorePointer(
+          child: Transform.rotate(
+            angle: e.rotation,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.accent, width: 1.5),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        left: corner.dx - 22,
+        top: corner.dy - 22,
+        width: 44,
+        height: 44,
+        child: Semantics(
+          label: 'Ubah ukuran dan putar',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (d) => _handleStart(e, d),
+            onPanUpdate: (d) => _handleUpdate(e, d),
+            onPanEnd: (_) => _commit(),
+            child: Center(
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.accent, width: 2),
+                ),
+                child: const Icon(Icons.open_in_full,
+                    size: 14, color: AppColors.accent),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  static Offset _rotate(Offset o, double angle) {
+    final c = math.cos(angle), s = math.sin(angle);
+    return Offset(o.dx * c - o.dy * s, o.dx * s + o.dy * c);
+  }
+}
+
+class _EmptyPageHint extends StatelessWidget {
+  const _EmptyPageHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'Halaman kosong.\nTempel foto atau tulis sesuatu dari bawah.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF8A867E), height: 1.5),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({
+    required this.selected,
+    required this.onAddPhoto,
+    required this.onAddText,
+    required this.onEditText,
+    required this.onCycleSize,
+    required this.onPickColor,
+    required this.onToggleBold,
+    required this.onCycleAlign,
+    required this.onToggleFont,
+    required this.onToggleFrame,
+    required this.onFront,
+    required this.onBack,
+    required this.onDuplicate,
+    required this.onDelete,
+    required this.onDone,
+  });
+
+  final PageElement? selected;
+  final VoidCallback onAddPhoto;
+  final VoidCallback onAddText;
+  final ValueChanged<PageElement> onEditText;
+  final ValueChanged<PageElement> onCycleSize;
+  final ValueChanged<PageElement> onPickColor;
+  final ValueChanged<PageElement> onToggleBold;
+  final ValueChanged<PageElement> onCycleAlign;
+  final ValueChanged<PageElement> onToggleFont;
+  final ValueChanged<PageElement> onToggleFrame;
+  final ValueChanged<PageElement> onFront;
+  final ValueChanged<PageElement> onBack;
+  final ValueChanged<PageElement> onDuplicate;
+  final ValueChanged<PageElement> onDelete;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final e = selected;
+    final List<Widget> buttons;
+    if (e == null) {
+      buttons = [
+        _ToolButton(icon: Icons.add_photo_alternate_outlined, label: 'Foto', onTap: onAddPhoto),
+        _ToolButton(icon: Icons.title, label: 'Teks', onTap: onAddText),
+      ];
+    } else {
+      final alignIcon = switch (e.align) {
+        TextAlign.center => Icons.format_align_center,
+        TextAlign.right => Icons.format_align_right,
+        _ => Icons.format_align_left,
+      };
+      buttons = [
+        _ToolButton(icon: Icons.check, label: 'Selesai', onTap: onDone),
+        if (e.type == ElementType.text) ...[
+          _ToolButton(icon: Icons.edit_outlined, label: 'Ubah', onTap: () => onEditText(e)),
+          _ToolButton(icon: Icons.format_size, label: 'Ukuran', onTap: () => onCycleSize(e)),
+          _ToolButton(icon: Icons.palette_outlined, label: 'Warna', onTap: () => onPickColor(e)),
+          _ToolButton(
+              icon: Icons.format_bold,
+              label: 'Tebal',
+              active: e.bold,
+              onTap: () => onToggleBold(e)),
+          _ToolButton(icon: alignIcon, label: 'Rata', onTap: () => onCycleAlign(e)),
+          _ToolButton(
+              icon: Icons.font_download_outlined,
+              label: e.font.label,
+              onTap: () => onToggleFont(e)),
+        ],
+        if (e.type == ElementType.photo)
+          _ToolButton(
+              icon: Icons.crop_square,
+              label: 'Bingkai',
+              active: e.frame,
+              onTap: () => onToggleFrame(e)),
+        _ToolButton(icon: Icons.flip_to_front, label: 'Depan', onTap: () => onFront(e)),
+        _ToolButton(icon: Icons.flip_to_back, label: 'Belakang', onTap: () => onBack(e)),
+        _ToolButton(icon: Icons.copy_outlined, label: 'Duplikat', onTap: () => onDuplicate(e)),
+        _ToolButton(icon: Icons.delete_outline, label: 'Hapus', onTap: () => onDelete(e)),
+      ];
+    }
+    return Material(
+      color: scheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          height: 72,
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: scheme.outline)),
+          ),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: buttons,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = active ? AppColors.accent : scheme.onSurface;
+    return Semantics(
+      button: true,
+      selected: active,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 68,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 22, color: color),
+              const SizedBox(height: 4),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

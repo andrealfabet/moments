@@ -456,6 +456,14 @@ class MomentsRepository {
     _changed();
   }
 
+  /// Saves the diary page JSON of a moment (`null` = empty page).
+  Future<void> saveNotes(int momentId, String? json) async {
+    final db = await _database;
+    await db.update('moments', {'notes': json, 'updated_at': _now},
+        where: 'id = ?', whereArgs: [momentId]);
+    _changed();
+  }
+
   // -------------------------------------------------------------- deletes
 
   Future<void> deleteMedia(MediaItem item) async {

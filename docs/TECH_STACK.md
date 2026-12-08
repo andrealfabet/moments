@@ -131,7 +131,7 @@ lib/
 ### 5.2 Skema database (v1)
 | Tabel | Kolom penting | Catatan |
 |---|---|---|
-| `moments` | id, name, name_key, moment_date (yyyy-MM-dd), notes (JSON), cover_media_id, created_at, updated_at | `UNIQUE(name_key, moment_date)`; `name_key` = nama lowercase + trim |
+| `moments` | id, name, name_key, moment_date (yyyy-MM-dd), notes (JSON halaman diary, lihat spec 005), cover_media_id, created_at, updated_at | `UNIQUE(name_key, moment_date)`; `name_key` = nama lowercase + trim |
 | `media` | id, moment_id (NULL saat draft), type (photo/video/file), path, original_name, captured_at, created_at, is_draft, sort_order | Index pada `moment_id`, `is_draft` |
 | `tags` | id, name (UNIQUE) | Nama sudah dinormalisasi (`a-z0-9-`) |
 | `media_tags` | media_id, tag_id | PK gabungan, `ON DELETE CASCADE` |

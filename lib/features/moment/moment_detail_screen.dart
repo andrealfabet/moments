@@ -5,6 +5,8 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
 import '../capture/capture_flow.dart';
+import '../diary/diary_page_screen.dart';
+import '../diary/page_model.dart';
 import '../tag/tag_detail_screen.dart';
 import 'edit_moment_screen.dart';
 
@@ -111,7 +113,9 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                               '${formatMomentDate(data.moment.dateKey)} · ${data.media.length} item',
                               style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 20),
+                            _DiaryCard(moment: data.moment),
+                            const SizedBox(height: 12),
                             OutlinedButton.icon(
                               onPressed: () => openCapture(
                                 context,
@@ -171,4 +175,54 @@ class _Data {
   final Moment moment;
   final List<MediaItem> media;
   final List<String> tags;
+}
+
+/// Entry to the moment's diary page (FR-11).
+class _DiaryCard extends StatelessWidget {
+  const _DiaryCard({required this.moment});
+
+  final Moment moment;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = DiaryPageData.parse(moment.notes).elements.length;
+    return Material(
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.outline),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => DiaryPageScreen(momentId: moment.id))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(children: [
+            Icon(Icons.auto_stories_outlined, color: scheme.onSurface),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Halaman diary',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    count == 0
+                        ? 'Masih kosong. Tempel foto dan tulis ceritanya.'
+                        : '$count elemen',
+                    style: TextStyle(
+                        color: scheme.onSurfaceVariant, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+          ]),
+        ),
+      ),
+    );
+  }
 }
