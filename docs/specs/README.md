@@ -1,0 +1,28 @@
+# Tech Specs
+
+Satu dokumen per task pengerjaan. Penomoran berurutan.
+
+| No | Task | Status |
+|---|---|---|
+| [000](000-project-scaffold.md) | Scaffold proyek Flutter | Selesai |
+| [001](001-android-app-icon.md) | Ikon aplikasi & splash Android | Selesai (build belum diverifikasi) |
+| [002](002-capture-flow-and-browsing.md) | Capture flow, draft, Group by Moment & Tag | Selesai (build & test belum diverifikasi) |
+
+## Template
+```markdown
+# NNN — Judul Task
+
+| Item | Nilai |
+|---|---|
+| Tanggal | yyyy-mm-dd |
+| Status | Selesai / Dalam pengerjaan |
+| Requirement | FR-xx, NFR-xx |
+
+## Tujuan
+## Ruang lingkup (termasuk / tidak termasuk)
+## Fungsionalitas (perilaku detail)
+## Desain teknis (file, data, alur)
+## Keputusan & alasan
+## Cara verifikasi
+## Catatan / pekerjaan lanjutan
+```
