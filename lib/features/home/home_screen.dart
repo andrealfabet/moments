@@ -1,17 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app.dart';
 import '../../core/dates.dart';
 import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
+import '../../widgets/black_hole.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/capture_ring.dart';
 import '../../widgets/media_thumb.dart';
 import '../capture/capture_flow.dart';
-import '../moment/moment_detail_screen.dart';
+import '../lock/lock_flow.dart';
 import '../moment/new_moment_screen.dart';
 import '../search/search_screen.dart';
 import '../tag/tag_detail_screen.dart';
+import 'note_color_sheet.dart';
+import 'note_colors.dart';
 
 enum _HomeView { moments, tags }
 
@@ -175,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: _CaptureButton(onPressed: _openCapture),
+      floatingActionButton: CaptureRing(onPressed: _openCapture),
     );
   }
 }
@@ -329,28 +334,103 @@ class _EmptyState extends StatelessWidget {
 }
 
 /// Moments as a 2-column grid of cover thumbnails, or as a list of simple
-/// sticky-note bullets without images (REQUIREMENTS FR-04).
-class _MomentList extends StatelessWidget {
+/// sticky-note bullets without images (REQUIREMENTS FR-04). In the list,
+/// notes can be swiped for Lock / Delete and long-pressed to pick their
+/// color (spec 014).
+class _MomentList extends StatefulWidget {
   const _MomentList({required this.items, required this.layout});
 
   final List<MomentSummary> items;
   final MomentLayout layout;
 
   @override
+  State<_MomentList> createState() => _MomentListState();
+}
+
+class _MomentListState extends State<_MomentList> {
+  /// Id of the note whose swipe actions are open; one at a time (spec 014).
+  final _openNote = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _openNote.dispose();
+    super.dispose();
+  }
+
+  /// Confirms, then deletes the moment but keeps its media (spec 014).
+  /// Returns `true` when deleted.
+  Future<bool> _delete(MomentSummary summary) async {
+    final m = summary.moment;
+    final n = summary.mediaCount;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete moment?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('"${m.name}" and its diary page will be deleted.'),
+            if (n > 0) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Its ${itemCount(n)} stay with their tags — find them in '
+                'Tags under "No moment".',
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: _deleteRed,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 40),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    await playBlackHole(
+      context,
+      whileCovered: () =>
+          MomentsRepository.instance.deleteMomentKeepMedia(m.id),
+    );
+    showAppMessage(
+      n > 0 ? 'Moment deleted · photos kept in Tags' : 'Moment deleted',
+    );
+    return true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final items = widget.items;
     if (items.isEmpty) {
       return const _EmptyState(
         text:
             'No moments yet.\nTap the record button to capture your first one.',
       );
     }
-    if (layout == MomentLayout.list) {
+    if (widget.layout == MomentLayout.list) {
       return SliverPadding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         sliver: SliverList.separated(
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, i) => _MomentNote(summary: items[i], index: i),
+          itemBuilder: (context, i) => _MomentNote(
+            key: ValueKey(items[i].moment.id),
+            summary: items[i],
+            index: i,
+            openNote: _openNote,
+            onDelete: () => _delete(items[i]),
+          ),
         ),
       );
     }
@@ -370,9 +450,12 @@ class _MomentList extends StatelessWidget {
   }
 }
 
-void _openMoment(BuildContext context, int id) => Navigator.of(context).push(
-  MaterialPageRoute<void>(builder: (_) => MomentDetailScreen(momentId: id)),
-);
+/// "`date` · 3 items", or "`date` · Locked" without the count (spec 014).
+String _momentSubtitle(MomentSummary summary) {
+  final m = summary.moment;
+  final detail = m.locked ? 'Locked' : itemCount(summary.mediaCount);
+  return '${formatMomentDate(m.dateKey)} · $detail';
+}
 
 class _MomentTile extends StatelessWidget {
   const _MomentTile({required this.summary});
@@ -382,21 +465,34 @@ class _MomentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = summary.moment;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurfaceVariant;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => _openMoment(context, m.id),
+      onTap: () => openMoment(context, m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: SizedBox(
               width: double.infinity,
-              child: MediaThumb(
-                path: summary.coverPath,
-                type: summary.coverType,
-                radius: 12,
-              ),
+              // A locked moment hides its cover (spec 014).
+              child: m.locked
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        border: Border.all(color: scheme.outline),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Icon(Icons.lock_outline, color: muted, size: 28),
+                      ),
+                    )
+                  : MediaThumb(
+                      path: summary.coverPath,
+                      type: summary.coverType,
+                      radius: 12,
+                    ),
             ),
           ),
           const SizedBox(height: 8),
@@ -407,7 +503,7 @@ class _MomentTile extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           Text(
-            '${formatMomentDate(m.dateKey)} · ${itemCount(summary.mediaCount)}',
+            _momentSubtitle(summary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: muted, fontSize: 13),
@@ -418,69 +514,172 @@ class _MomentTile extends StatelessWidget {
   }
 }
 
-/// Soft pastel paper notes, cycling through a small palette. In dark mode
-/// they stay paper (slightly dimmed) with ink text, like the diary page.
-const _noteColorsLight = [
-  Color(0xFFFFF1B8), // yellow
-  Color(0xFFFFE1E6), // pink
-  Color(0xFFDCE8FF), // blue
-  Color(0xFFDDF3E4), // green
-];
-const _noteColorsDark = [
-  Color(0xFFEFE3A6),
-  Color(0xFFEFD2D8),
-  Color(0xFFCDDAF0),
-  Color(0xFFCDE3D4),
-];
-const _noteInk = AppColors.ink;
-const _noteMutedLight = Color(0xFF6B6862);
-const _noteMutedDark = Color(0xFF5E5A53);
+/// Sticky-note corners: small, with a rounder bottom-right "curl".
+const _noteRadius = BorderRadius.only(
+  topLeft: Radius.circular(3),
+  topRight: Radius.circular(3),
+  bottomLeft: Radius.circular(3),
+  bottomRight: Radius.circular(14),
+);
 
-class _MomentNote extends StatelessWidget {
-  const _MomentNote({required this.summary, required this.index});
+const _deleteRed = Color(0xFFE53935);
+const _lockGray = Color(0xFF4A4743);
+
+/// A soft pastel paper note (colors in note_colors.dart). Swipe left or right
+/// to reveal Lock / Delete; long-press to pick its color (spec 014).
+class _MomentNote extends StatefulWidget {
+  const _MomentNote({
+    super.key,
+    required this.summary,
+    required this.index,
+    required this.openNote,
+    required this.onDelete,
+  });
 
   final MomentSummary summary;
   final int index;
 
+  /// Id of the open note in the list; opening this one closes the other.
+  final ValueNotifier<int?> openNote;
+
+  /// Confirms and deletes; resolves to `true` when deleted.
+  final Future<bool> Function() onDelete;
+
+  @override
+  State<_MomentNote> createState() => _MomentNoteState();
+}
+
+class _MomentNoteState extends State<_MomentNote>
+    with SingleTickerProviderStateMixin {
+  static const _actionWidth = 75.0;
+  static const _openExtent = 2 * _actionWidth;
+  static const _snapThreshold = 60.0;
+
+  /// Horizontal offset of the note; negative = slid left.
+  late final _offset = AnimationController.unbounded(vsync: this);
+
+  int get _id => widget.summary.moment.id;
+  bool get _isOpen => _offset.value != 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.openNote.addListener(_onOpenNoteChanged);
+  }
+
+  @override
+  void didUpdateWidget(_MomentNote old) {
+    super.didUpdateWidget(old);
+    if (old.openNote != widget.openNote) {
+      old.openNote.removeListener(_onOpenNoteChanged);
+      widget.openNote.addListener(_onOpenNoteChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.openNote.removeListener(_onOpenNoteChanged);
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _onOpenNoteChanged() {
+    if (widget.openNote.value != _id) _snapTo(0);
+  }
+
+  void _snapTo(double target) {
+    if (_offset.value == target) return;
+    _offset.animateTo(
+      target,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _close() {
+    if (widget.openNote.value == _id) widget.openNote.value = null;
+    _snapTo(0);
+  }
+
+  void _onDragStart(DragStartDetails _) {
+    _offset.stop();
+    widget.openNote.value = _id; // closes any other open note
+  }
+
+  void _onDragUpdate(DragUpdateDetails d) {
+    _offset.value = (_offset.value + (d.primaryDelta ?? 0)).clamp(
+      -_openExtent,
+      _openExtent,
+    );
+  }
+
+  void _onDragEnd(DragEndDetails _) {
+    final dx = _offset.value;
+    if (dx.abs() > _snapThreshold) {
+      _snapTo(dx.sign * _openExtent);
+    } else {
+      _close();
+    }
+  }
+
+  /// Tapping an open note only closes it.
+  void _onTap() {
+    if (_isOpen) {
+      _close();
+      return;
+    }
+    widget.openNote.value = null;
+    openMoment(context, widget.summary.moment);
+  }
+
+  void _onLongPress() {
+    if (_isOpen) {
+      _close();
+      return;
+    }
+    widget.openNote.value = null;
+    showNoteColorSheet(context, widget.summary.moment);
+  }
+
+  Future<void> _toggleLock() async {
+    final m = widget.summary.moment;
+    if (m.locked) {
+      await removeMomentLock(context, m);
+    } else {
+      await lockMoment(context, m);
+    }
+    if (mounted) _close();
+  }
+
+  Future<void> _delete() async {
+    final deleted = await widget.onDelete();
+    if (!deleted && mounted) _close();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final m = summary.moment;
+    final m = widget.summary.moment;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = dark ? _noteColorsDark : _noteColorsLight;
-    const ink = _noteInk;
-    final muted = dark ? _noteMutedDark : _noteMutedLight;
-    return Material(
-      color: colors[index % colors.length],
+    final muted = noteMuted(dark: dark);
+    final note = Material(
+      color: noteBackground(m, widget.index, dark: dark),
       elevation: 1,
       shadowColor: const Color(0x33000000),
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(3),
-        topRight: Radius.circular(3),
-        bottomLeft: Radius.circular(3),
-        bottomRight: Radius.circular(14),
-      ),
+      borderRadius: _noteRadius,
       child: InkWell(
-        onTap: () => _openMoment(context, m.id),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(3),
-          topRight: Radius.circular(3),
-          bottomLeft: Radius.circular(3),
-          bottomRight: Radius.circular(14),
-        ),
+        onTap: _onTap,
+        onLongPress: _onLongPress,
+        borderRadius: _noteRadius,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: ink,
-                    shape: BoxShape.circle,
-                  ),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: noteInk,
+                  shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 14),
@@ -491,14 +690,107 @@ class _MomentNote extends StatelessWidget {
                     Text(
                       m.name,
                       style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(color: ink),
+                          ?.copyWith(color: noteInk),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${formatMomentDate(m.dateKey)} · ${itemCount(summary.mediaCount)}',
+                      _momentSubtitle(widget.summary),
                       style: TextStyle(color: muted, fontSize: 13),
                     ),
                   ],
+                ),
+              ),
+              if (m.locked) ...[
+                const SizedBox(width: 12),
+                const Icon(Icons.lock_outline, color: noteInk, size: 20),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    final lock = _SwipeAction(
+      color: _lockGray,
+      icon: m.locked ? Icons.lock_open : Icons.lock_outline,
+      label: m.locked ? 'Unlock' : 'Lock',
+      onTap: _toggleLock,
+    );
+    final delete = _SwipeAction(
+      color: _deleteRed,
+      icon: Icons.delete_outline,
+      label: 'Delete',
+      onTap: _delete,
+    );
+    return GestureDetector(
+      onHorizontalDragStart: _onDragStart,
+      onHorizontalDragUpdate: _onDragUpdate,
+      onHorizontalDragEnd: _onDragEnd,
+      child: AnimatedBuilder(
+        animation: _offset,
+        child: note,
+        builder: (context, note) {
+          final dx = _offset.value;
+          final slidLeft = dx < 0;
+          return Stack(
+            children: [
+              // Actions on the uncovered side, clipped to the note shape.
+              if (dx != 0)
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: _noteRadius,
+                    child: Align(
+                      alignment: slidLeft
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: slidLeft ? [lock, delete] : [delete, lock],
+                      ),
+                    ),
+                  ),
+                ),
+              Transform.translate(offset: Offset(dx, 0), child: note),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SwipeAction extends StatelessWidget {
+  const _SwipeAction({
+    required this.color,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: _MomentNoteState._actionWidth,
+      child: Material(
+        color: color,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white, size: 22),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -567,43 +859,6 @@ class _TagGrid extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _CaptureButton extends StatelessWidget {
-  const _CaptureButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: 'Capture moment',
-      child: Material(
-        color: scheme.onSurface,
-        shape: const CircleBorder(),
-        elevation: 2,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox.square(
-            dimension: 72,
-            child: Center(
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: const BoxDecoration(
-                  color: AppColors.accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

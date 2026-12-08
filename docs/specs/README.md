@@ -18,6 +18,10 @@ One document per work task. Numbered sequentially.
 | [011](011-dark-theme-dim.md) | Dark theme "Dim", sticker tiles, paper sticky notes | Done (build & tests via CI) |
 | [012](012-diary-rotate-mirror-colors.md) | Diary: two-finger rotate anywhere, mirror, 30-color palette | Done (build & tests via CI) |
 | [013](013-openmoji-stickers.md) | OpenMoji sticker library: picker, search, skin tones, credits | Done (build & tests via CI) |
+| [014](014-sticky-notes-delete-capture.md) | Sticky notes: color, swipe, delete keeps media; capture ring | Done (build & tests via CI) |
+| [015](015-moment-lock-pin.md) | Lock a moment with a 6-digit PIN, lockout, auto-delete | Done (build & tests via CI) |
+| [016](016-tag-filter-multiselect.md) | Moment detail: tag filter, multi-select delete | Done (build & tests via CI) |
+| [017](017-black-hole-animation.md) | Black-hole delete animation | Done (build & tests via CI) |
 
 ## Template
 ```markdown

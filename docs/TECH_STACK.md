@@ -72,6 +72,7 @@ flutter run            # to a connected Android phone/emulator
 | `intl` | ^0.20.3 | Date formatting, English locale | Official Dart package |
 | `record` | ^7.2.0 | Record voice notes (AAC `.m4a`) | Native MediaRecorder, lightweight; playback uses the existing `video_player` |
 | `gal` | ^3.0.1 | Save page exports to the gallery | MediaStore; no permission on Android 11+ |
+| `crypto` | ^3.0.8 | SHA-256 for the moment PIN hash (spec 015) | Official Dart package, tiny |
 | `flutter_svg` | ^2.5.1 | Renders OpenMoji SVG stickers | Pure Dart, vector rendering, works offline |
 | `share_plus` | ^13.3.1 | Share page exports via the share sheet | The most common Flutter community plugin |
 
@@ -142,6 +143,8 @@ lib/
 | `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Diary page voice recordings (`.m4a` in `media/`), spec 007 |
 | `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012), `diary.recent_stickers` (JSON list, spec 013) |
 | `moments.notes_text` (v5) | plain text of the diary page | Kept in sync with `notes`; used by search, spec 010 |
+| `moments` (v6) | `note_color`, `pin_hash`, `pin_salt`, `lock_fails`, `lock_first_fail_at`, `lock_level`, `lock_until` | Note color (spec 014), PIN lock & lockout (spec 015) |
+| `media.moment_id` | may be `NULL` when not a draft | Media kept after its moment was deleted ("No moment", spec 014) |
 
 Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade` with a version number.
 
@@ -233,3 +236,8 @@ Typography: Space Grotesk for headings (display/headline/title), system font for
 | `assets/openmoji/` | 4,495 OpenMoji color SVGs + `index.json` (spec 013) | 14 MB raw, ~4.7 MB in the APK | CC BY-SA 4.0 (credit in the app) |
 
 Regenerate OpenMoji with `python -I tool/openmoji_import.py <openmoji.json> <svg-color-dir> <version>`.
+
+## 13. Shaders
+| File | Use | Notes |
+|---|---|---|
+| `shaders/black_hole.frag` | Black-hole delete animation (spec 017) | Compiled by `impellerc` during the build — only in CI, since the local machine blocks it; a non-shader fallback runs if it cannot load |
