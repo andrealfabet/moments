@@ -128,44 +128,109 @@ Future<MediaItem?> showPhotoPickSheet(
   );
 }
 
-/// Pick a text color from the page palette.
-Future<String?> showColorSheet(BuildContext context, String current) {
+/// Pick a color for text or pen (spec 012): recent colors + 30-color
+/// palette. Returns the chosen `#RRGGBB`, or `null` when dismissed.
+Future<String?> showColorSheet(
+  BuildContext context, {
+  required String current,
+  required List<String> recent,
+}) {
   return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (context) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 16,
-        alignment: WrapAlignment.center,
-        children: [
-          for (final entry in pageColors.entries)
-            Semantics(
-              button: true,
-              selected: entry.key == current,
-              label: 'Color ${entry.key}',
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context, entry.key),
+    isScrollControlled: true,
+    builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      final currentColor = colorFromKey(current);
+      Widget swatch(String hex, String label) {
+        final color = colorFromKey(hex);
+        final selected = color == currentColor;
+        return Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: InkResponse(
+            radius: 24,
+            onTap: () => Navigator.pop(context, hex),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
                 child: Container(
-                  width: 44,
-                  height: 44,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
-                    color: entry.value,
+                    color: color,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: entry.key == current
-                          ? Theme.of(context).colorScheme.onSurface
-                          : const Color(0x33000000),
-                      width: entry.key == current ? 3 : 1,
+                      color: selected
+                          ? scheme.onSurface
+                          : scheme.onSurface.withValues(alpha: 0.18),
+                      width: selected ? 3 : 1,
                     ),
                   ),
                 ),
               ),
             ),
-        ],
-      ),
-    ),
+          ),
+        );
+      }
+
+      Widget label(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 12, 2, 4),
+        child: Text(
+          text,
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+        ),
+      );
+
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Color',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  Text(
+                    'for text & pen',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              label('Recent'),
+              Wrap(
+                spacing: 4,
+                children: [
+                  for (final hex in recent) swatch(hex, 'Recent $hex'),
+                ],
+              ),
+              label('All colors'),
+              GridView.count(
+                crossAxisCount: 6,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 4,
+                children: [for (final c in colorPalette) swatch(c.hex, c.name)],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 

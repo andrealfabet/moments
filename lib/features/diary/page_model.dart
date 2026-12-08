@@ -89,7 +89,7 @@ enum PageFont {
   final String? family;
 }
 
-/// Text colors available on the page (limited palette, REQUIREMENTS 8).
+/// Legacy color names (pages saved before the 30-color palette).
 const pageColors = <String, Color>{
   'ink': AppColors.ink,
   'grey': Color(0xFF6B6862),
@@ -98,6 +98,77 @@ const pageColors = <String, Color>{
   'green': Color(0xFF2E7D5B),
   'white': Color(0xFFFFFFFF),
 };
+
+/// One swatch of the diary color palette.
+class PaletteColor {
+  const PaletteColor(this.name, this.hex);
+
+  final String name;
+  final String hex;
+
+  Color get color => colorFromKey(hex);
+}
+
+/// 30 colors in 5 rows of 6 (spec 012): neutrals, reds/pinks,
+/// oranges/yellows/browns, greens, blues/purples.
+const colorPalette = <PaletteColor>[
+  PaletteColor('Ink', '#141414'),
+  PaletteColor('Charcoal', '#4A4743'),
+  PaletteColor('Grey', '#6B6862'),
+  PaletteColor('Stone', '#A8A39A'),
+  PaletteColor('Sand', '#D9D5CC'),
+  PaletteColor('White', '#FFFFFF'),
+  PaletteColor('Rec red', '#FF4D2E'),
+  PaletteColor('Red', '#E53935'),
+  PaletteColor('Berry', '#C2185B'),
+  PaletteColor('Rose', '#F06292'),
+  PaletteColor('Blush', '#F4A6B7'),
+  PaletteColor('Petal', '#FFD1DC'),
+  PaletteColor('Orange', '#FB8C00'),
+  PaletteColor('Amber', '#FFB300'),
+  PaletteColor('Sun', '#FDD835'),
+  PaletteColor('Butter', '#FFF1A8'),
+  PaletteColor('Cocoa', '#8D6E63'),
+  PaletteColor('Coffee', '#5D4037'),
+  PaletteColor('Forest', '#2E7D5B'),
+  PaletteColor('Green', '#43A047'),
+  PaletteColor('Lime', '#7CB342'),
+  PaletteColor('Mint', '#A5D6A7'),
+  PaletteColor('Teal', '#00897B'),
+  PaletteColor('Aqua', '#4DB6AC'),
+  PaletteColor('Cobalt', '#2F4BFF'),
+  PaletteColor('Blue', '#1E88E5'),
+  PaletteColor('Sky', '#4FC3F7'),
+  PaletteColor('Indigo', '#3949AB'),
+  PaletteColor('Violet', '#7E57C2'),
+  PaletteColor('Lilac', '#B39DDB'),
+];
+
+/// Recent colors shown before the user has picked any.
+const defaultRecentColors = [
+  '#FF4D2E',
+  '#141414',
+  '#1E88E5',
+  '#FDD835',
+  '#43A047',
+  '#F06292',
+];
+
+/// Resolves a stored color: `#RRGGBB` hex, or a legacy name ("ink", "red"…).
+Color colorFromKey(String key) {
+  if (key.startsWith('#') && key.length == 7) {
+    final v = int.tryParse(key.substring(1), radix: 16);
+    if (v != null) return Color(0xFF000000 | v);
+  }
+  return pageColors[key] ?? AppColors.ink;
+}
+
+/// Puts [hex] first in the recent list (no duplicates, at most [max]).
+List<String> pushRecentColor(List<String> recent, String hex, {int max = 6}) =>
+    [
+      hex,
+      ...recent.where((c) => c.toUpperCase() != hex.toUpperCase()),
+    ].take(max).toList();
 
 /// Height / width of the voice note widget.
 const voiceAspect = 0.2;
@@ -123,6 +194,7 @@ class PageElement {
     this.align = TextAlign.left,
     this.font = PageFont.sans,
     this.placeholder = false,
+    this.flipX = false,
     this.sticker,
     this.voiceId,
     List<DrawStroke>? strokes,
@@ -151,6 +223,9 @@ class PageElement {
   /// Template hint text (shown faded; replaced when the user writes).
   bool placeholder;
 
+  /// Mirrored horizontally (stickers and drawings, spec 012).
+  bool flipX;
+
   // sticker: `b:<builtin id>` or `c:<custom sticker id>`; uses [aspect]
   String? sticker;
 
@@ -178,6 +253,7 @@ class PageElement {
     'y': y,
     'w': w,
     'rot': rotation,
+    if (flipX) 'fx': true,
     if (type == ElementType.photo) ...{
       'mediaId': mediaId,
       'aspect': aspect,
@@ -210,6 +286,7 @@ class PageElement {
       y: d('y', 0.3),
       w: d('w', 0.6),
       rotation: d('rot', 0),
+      flipX: j['fx'] as bool? ?? false,
       mediaId: j['mediaId'] as int?,
       aspect: d('aspect', 1),
       frame: j['frame'] as bool? ?? true,
@@ -236,7 +313,7 @@ TextStyle elementTextStyle(PageElement e, double pageWidth) => TextStyle(
   fontSize: e.fontSize * pageWidth,
   height: 1.3,
   fontWeight: e.bold ? FontWeight.w700 : FontWeight.w400,
-  color: pageColors[e.color] ?? AppColors.ink,
+  color: colorFromKey(e.color),
   letterSpacing: e.font == PageFont.display ? -0.2 : 0,
 );
 

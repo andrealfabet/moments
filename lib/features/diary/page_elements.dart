@@ -162,7 +162,7 @@ class DrawingPainter extends CustomPainter {
     final k = scaleToWidth ? size.width : 1.0;
     for (final s in strokes) {
       final paint = Paint()
-        ..color = pageColors[s.color] ?? const Color(0xFF141414)
+        ..color = colorFromKey(s.color)
         ..style = PaintingStyle.stroke
         ..strokeWidth = s.width * k
         ..strokeCap = StrokeCap.round

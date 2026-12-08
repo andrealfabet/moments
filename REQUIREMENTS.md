@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.5 — under discussion |
+| Status | Draft v1.6 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -253,14 +253,15 @@ Notes are the **diary page** of a moment — like sticking photos into a book an
 | Element | Detail |
 |---|---|
 | **Photo / video** | Taken from that moment's media. Shown like a photo stuck into a book (optional: polaroid frame, tape/washi tape). |
-| **Text** | Text box with rich text: bold, italic, underline, strikethrough, heading, list, checklist, quote, highlight / text color (limited palette). |
+| **Text** | Text box with rich text: bold, italic, underline, strikethrough, heading, list, checklist, quote, highlight / text color (30-color palette + 6 recent colors, shared with the pen — spec 012). |
 | **Sticker** | From a built-in pack (offline) or a **self-made sticker** (FR-11.4). |
 | **Doodle (drawing)** | Freehand drawing with finger/stylus: several pen types, colors, thicknesses, eraser. |
 | **Voice note** | A voice recording shown as a **widget** (play button, duration, waveform) that can be played directly on the page (FR-11.5). |
 | *(Proposal)* Diary elements | Timestamp, mood, weather, location. |
 
 #### FR-11.3 Element manipulation (free mode)
-- Drag, resize (pinch), and rotate every element.
+- Drag, resize (pinch), and rotate every element. While an element is selected, a **two-finger pinch/twist anywhere on the page** rotates and resizes it (spec 012).
+- **Mirror** and **Mirror copy** for stickers and drawings (spec 012).
 - Set layer order: bring to front / send to back.
 - Duplicate, delete, lock an element's position.
 - Undo / redo.
@@ -457,7 +458,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 25. **Android cutout:** may ML Kit be used (model downloaded once via Google Play Services), or must it be 100% offline with a model bundled in the app (larger app size)?
 26. ~~Page export~~ → decided: yes (FR-11.7).
 27. ~~Dark theme "Dim"~~ → decided: approved and implemented (spec 011).
-28. **Diary editing improvements (feedback 2026-12-08):** approve the proposals on the design canvas (App screens, row 4): (a) while an item is selected, a two-finger pinch/twist **anywhere on the page** rotates and resizes it (small stickers are hard to grab); (b) **Mirror** and **Mirror copy** for stickers and drawings; (c) a richer **30-color palette** with "Recent" colors for text and pen (stored as hex, existing color names keep working)? Code changes start after approval.
+28. ~~Diary editing improvements~~ → decided: approved and implemented (spec 012): two-finger rotate anywhere, Mirror / Mirror copy, 30-color palette with recent colors.
 ---
 
 ## 13. Decision Log
@@ -501,6 +502,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Working rules in docs/WORKFLOW.md: every feedback change goes design → review → docs → code, and design boards + docs stay in sync with shipped code | User request |
 | 2026-12-08 | Dark theme "Dim" approved and implemented | Feedback F-07/F-08: app too dark, invisible stickers, sticky notes sinking in dark mode |
 | 2026-12-08 | Every feedback is logged in docs/FEEDBACK.md; the canvas shows only the latest design (outdated boards removed) | User request (F-13) |
+| 2026-12-08 | Two-finger rotate/resize anywhere on the page, Mirror / Mirror copy, 30-color palette with recent colors | Feedback F-09/F-10/F-11; approved design proposals |
 
 ---
 
@@ -523,3 +525,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.3 | 2026-12-08 | Working rules (docs/WORKFLOW.md); dark theme "Dim" proposal and Open Question 27 |
 | 1.4 | 2026-12-08 | Open Question 28: two-finger rotate anywhere, mirror, richer color palette (design proposals) |
 | 1.5 | 2026-12-08 | Dark theme "Dim" implemented (spec 011); feedback log docs/FEEDBACK.md |
+| 1.6 | 2026-12-08 | FR-11.2/11.3: two-finger rotate anywhere, mirror, richer palette (spec 012) |

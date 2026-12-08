@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -52,7 +53,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   // Draw mode (FR-11.2 coretan): strokes in page pixels until "Selesai".
   bool _drawMode = false;
   final List<DrawStroke> _liveStrokes = [];
-  String _penColor = 'ink';
+  String _penColor = '#141414';
+  List<String> _recentColors = defaultRecentColors;
+  static const _recentColorsKey = 'diary.recent_colors';
   int _penWidth = 1;
   static const _penWidths = [0.008, 0.016, 0.032]; // page-width units
   bool _loaded = false;
@@ -100,6 +103,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     final media = await _repo.mediaOfMoment(widget.momentId);
     final stickers = await _repo.customStickers();
     final voices = await _repo.voiceNotesOfMoment(widget.momentId);
+    final recentJson = await _repo.setting(_recentColorsKey);
     final byId = {for (final m in media) m.id: m};
     final page = DiaryPageData.parse(moment?.notes);
     // Drop photos whose media was deleted.
@@ -114,6 +118,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       _media = byId;
       _setCustomStickers(stickers);
       _voices = {for (final v in voices) v.id: v};
+      if (recentJson != null) {
+        _recentColors = (jsonDecode(recentJson) as List).cast<String>();
+      }
       _page = page;
       _snapshot = page.toJson();
       _loaded = true;
@@ -503,26 +510,81 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     _commit();
   }
 
+  /// Remembers [hex] as the most recent color (text and pen share it).
+  void _useColor(String hex) {
+    _recentColors = pushRecentColor(_recentColors, hex);
+    _repo.setSetting(_recentColorsKey, jsonEncode(_recentColors));
+  }
+
   Future<void> _pickColor(PageElement e) async {
-    final color = await showColorSheet(context, e.color);
+    final color = await showColorSheet(
+      context,
+      current: e.color,
+      recent: _recentColors,
+    );
     if (color == null) return;
     e.color = color;
+    _useColor(color);
+    _commit();
+  }
+
+  Future<void> _pickPenColor() async {
+    final color = await showColorSheet(
+      context,
+      current: _penColor,
+      recent: _recentColors,
+    );
+    if (color == null || !mounted) return;
+    _useColor(color);
+    setState(() => _penColor = color);
+  }
+
+  /// Flips a sticker or drawing horizontally.
+  void _mirror(PageElement e) {
+    e.flipX = !e.flipX;
+    _commit();
+  }
+
+  /// Adds a flipped copy right next to the item (left if there is no room).
+  void _mirrorCopy(PageElement e) {
+    final gap = e.w * 1.05;
+    final x = e.x + gap <= 1.0 ? e.x + gap : e.x - gap;
+    final copy = e.copyWith(id: PageElement.newId(), x: x.clamp(0.0, 1.0))
+      ..flipX = !e.flipX;
+    _page.elements.insert(_page.elements.indexOf(e) + 1, copy);
+    _selectedId = copy.id;
     _commit();
   }
 
   // ------------------------------------------------------------ gestures
 
-  void _gestureStart(PageElement e, Offset focal) {
+  int _gesturePointers = 0;
+
+  void _gestureStart(PageElement e, ScaleStartDetails d) {
     _start = PageElement.fromJson(e.toJson());
-    _startFocal = focal;
+    _startFocal = d.focalPoint;
+    _gesturePointers = d.pointerCount;
   }
 
-  void _gestureUpdate(PageElement e, ScaleUpdateDetails d) {
+  /// Gesture on the selected item. With [move] (gesture started on the item)
+  /// dragging moves it; page-wide gestures (spec 012) only rotate and scale
+  /// with two fingers, so a tiny sticker can be turned from anywhere.
+  void _gestureUpdate(PageElement e, ScaleUpdateDetails d, {bool move = true}) {
+    if (d.pointerCount != _gesturePointers) {
+      // A finger was added or lifted: the recognizer re-baselines scale and
+      // rotation, so take a new snapshot instead of jumping.
+      _start = PageElement.fromJson(e.toJson());
+      _startFocal = d.focalPoint;
+      _gesturePointers = d.pointerCount;
+      return;
+    }
     final s = _start;
     if (s == null) return;
-    final delta = (d.focalPoint - _startFocal) / _pageWidth;
-    e.x = (s.x + delta.dx).clamp(0.0, 1.0);
-    e.y = math.max(0, s.y + delta.dy);
+    if (move) {
+      final delta = (d.focalPoint - _startFocal) / _pageWidth;
+      e.x = (s.x + delta.dx).clamp(0.0, 1.0);
+      e.y = math.max(0, s.y + delta.dy);
+    }
     if (d.pointerCount >= 2) {
       _applyScale(e, s, d.scale);
       e.rotation = _snapRotation(s.rotation + d.rotation);
@@ -598,6 +660,8 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                 if (_drawMode)
                   _DrawToolbar(
                     color: _penColor,
+                    recent: _recentColors,
+                    onMoreColors: _pickPenColor,
                     widthIndex: _penWidth,
                     canUndo: _liveStrokes.isNotEmpty,
                     onColor: (c) => setState(() => _penColor = c),
@@ -640,6 +704,8 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                     onFront: _toFront,
                     onBack: _toBack,
                     onDuplicate: _duplicate,
+                    onMirror: _mirror,
+                    onMirrorCopy: _mirrorCopy,
                     onDelete: _delete,
                     onDone: () => _select(null),
                   ),
@@ -671,6 +737,13 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _select(null),
+            onScaleStart: selected == null || _drawMode
+                ? null
+                : (d) => _gestureStart(selected, d),
+            onScaleUpdate: selected == null || _drawMode
+                ? null
+                : (d) => _gestureUpdate(selected, d, move: false),
+            onScaleEnd: selected == null || _drawMode ? null : (_) => _commit(),
             child: RepaintBoundary(
               key: _exportKey,
               child: Container(
@@ -760,18 +833,19 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                 _select(e);
               }
             },
-            onScaleStart: isSelected
-                ? (d) => _gestureStart(e, d.focalPoint)
-                : null,
+            onScaleStart: isSelected ? (d) => _gestureStart(e, d) : null,
             onScaleUpdate: isSelected ? (d) => _gestureUpdate(e, d) : null,
             onScaleEnd: isSelected ? (_) => _commit() : null,
-            child: PageElementView(
-              element: e,
-              pageWidth: w,
-              size: size,
-              media: e.mediaId == null ? null : _media[e.mediaId],
-              customStickerPaths: _customStickers,
-              voiceNotes: _voices,
+            child: Transform.flip(
+              flipX: e.flipX,
+              child: PageElementView(
+                element: e,
+                pageWidth: w,
+                size: size,
+                media: e.mediaId == null ? null : _media[e.mediaId],
+                customStickerPaths: _customStickers,
+                voiceNotes: _voices,
+              ),
             ),
           ),
         ),
@@ -905,6 +979,8 @@ class _Toolbar extends StatelessWidget {
     required this.onFront,
     required this.onBack,
     required this.onDuplicate,
+    required this.onMirror,
+    required this.onMirrorCopy,
     required this.onDelete,
     required this.onDone,
   });
@@ -927,6 +1003,8 @@ class _Toolbar extends StatelessWidget {
   final ValueChanged<PageElement> onFront;
   final ValueChanged<PageElement> onBack;
   final ValueChanged<PageElement> onDuplicate;
+  final ValueChanged<PageElement> onMirror;
+  final ValueChanged<PageElement> onMirrorCopy;
   final ValueChanged<PageElement> onDelete;
   final VoidCallback onDone;
 
@@ -1010,6 +1088,19 @@ class _Toolbar extends StatelessWidget {
             active: e.frame,
             onTap: () => onToggleFrame(e),
           ),
+        if (e.type == ElementType.sticker || e.type == ElementType.drawing) ...[
+          _ToolButton(
+            icon: Icons.flip,
+            label: 'Mirror',
+            active: e.flipX,
+            onTap: () => onMirror(e),
+          ),
+          _ToolButton(
+            icon: Icons.compare,
+            label: 'Mirror copy',
+            onTap: () => onMirrorCopy(e),
+          ),
+        ],
         _ToolButton(
           icon: Icons.flip_to_front,
           label: 'Front',
@@ -1099,6 +1190,8 @@ class _ToolButton extends StatelessWidget {
 class _DrawToolbar extends StatelessWidget {
   const _DrawToolbar({
     required this.color,
+    required this.recent,
+    required this.onMoreColors,
     required this.widthIndex,
     required this.canUndo,
     required this.onColor,
@@ -1109,6 +1202,10 @@ class _DrawToolbar extends StatelessWidget {
   });
 
   final String color;
+
+  /// Most recent colors (spec 012); the rainbow button opens the palette.
+  final List<String> recent;
+  final VoidCallback onMoreColors;
   final int widthIndex;
   final bool canUndo;
   final ValueChanged<String> onColor;
@@ -1139,33 +1236,87 @@ class _DrawToolbar extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   children: [
-                    for (final entry in pageColors.entries)
+                    for (final hex in recent)
                       Semantics(
                         button: true,
-                        selected: entry.key == color,
-                        label: 'Pen color ${entry.key}',
+                        selected: colorFromKey(hex) == colorFromKey(color),
+                        label: 'Pen color $hex',
                         child: GestureDetector(
-                          onTap: () => onColor(entry.key),
+                          onTap: () => onColor(hex),
                           child: Container(
-                            width: 44,
+                            width: 40,
                             alignment: Alignment.center,
                             child: Container(
                               width: 28,
                               height: 28,
                               decoration: BoxDecoration(
-                                color: entry.value,
+                                color: colorFromKey(hex),
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: entry.key == color
+                                  color:
+                                      colorFromKey(hex) == colorFromKey(color)
                                       ? scheme.onSurface
                                       : const Color(0x33000000),
-                                  width: entry.key == color ? 3 : 1,
+                                  width:
+                                      colorFromKey(hex) == colorFromKey(color)
+                                      ? 3
+                                      : 1,
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 10,
+                      ),
+                      color: scheme.outline,
+                    ),
+                    Semantics(
+                      button: true,
+                      label: 'More colors',
+                      child: GestureDetector(
+                        onTap: onMoreColors,
+                        child: Container(
+                          width: 44,
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: SweepGradient(
+                                colors: [
+                                  Color(0xFFE53935),
+                                  Color(0xFFFDD835),
+                                  Color(0xFF43A047),
+                                  Color(0xFF1E88E5),
+                                  Color(0xFF7E57C2),
+                                  Color(0xFFE53935),
+                                ],
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.add,
+                                size: 12,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
