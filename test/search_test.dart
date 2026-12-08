@@ -31,7 +31,8 @@ void main() {
   });
 
   test('escapeLike escapes wildcard characters', () {
-    expect(escapeLike(r'50%_off\x'), r'50\%\_off\x');
+    // Every backslash in the input is doubled, % and _ get a backslash.
+    expect(escapeLike(r'50%_off\x'), r'50\%\_off\\x');
   });
 
   group('textSnippet', () {
