@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum MediaType {
   photo,
   video,
@@ -119,4 +121,34 @@ class CustomSticker {
 
   factory CustomSticker.fromRow(Map<String, Object?> r) =>
       CustomSticker(id: r['id'] as int, path: r['path'] as String);
+}
+
+/// A recorded voice note shown as a playable widget on the diary page.
+class VoiceNote {
+  const VoiceNote({
+    required this.id,
+    required this.momentId,
+    required this.path,
+    required this.duration,
+    required this.waveform,
+  });
+
+  final int id;
+  final int momentId;
+  final String path;
+  final Duration duration;
+
+  /// Normalized loudness bars (0..1).
+  final List<double> waveform;
+
+  factory VoiceNote.fromRow(Map<String, Object?> r) => VoiceNote(
+        id: r['id'] as int,
+        momentId: r['moment_id'] as int,
+        path: r['path'] as String,
+        duration: Duration(milliseconds: r['duration_ms'] as int),
+        waveform: [
+          for (final v in (jsonDecode(r['waveform'] as String) as List))
+            (v as num).toDouble(),
+        ],
+      );
 }

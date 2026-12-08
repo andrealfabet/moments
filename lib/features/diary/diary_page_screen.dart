@@ -11,6 +11,7 @@ import 'page_elements.dart';
 import 'page_model.dart';
 import 'sticker_cutout_screen.dart';
 import 'stickers.dart';
+import 'voice_note.dart';
 
 /// Free-canvas diary page of one moment (FR-11, part a: photos + text).
 ///
@@ -40,6 +41,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   Map<int, MediaItem> _media = {};
   Map<int, String> _customStickers = {};
   List<CustomSticker> _customStickerList = [];
+  Map<int, VoiceNote> _voices = {};
 
   // Draw mode (FR-11.2 coretan): strokes in page pixels until "Selesai".
   bool _drawMode = false;
@@ -76,6 +78,13 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       _saveTimer!.cancel();
       _saveNow();
     }
+    // Undo history ends here: drop recordings no longer on the page.
+    if (_loaded) {
+      _repo.deleteUnusedVoiceNotes(widget.momentId, {
+        for (final e in _page.elements)
+          if (e.type == ElementType.voice && e.voiceId != null) e.voiceId!,
+      });
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -84,6 +93,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     final moment = await _repo.moment(widget.momentId);
     final media = await _repo.mediaOfMoment(widget.momentId);
     final stickers = await _repo.customStickers();
+    final voices = await _repo.voiceNotesOfMoment(widget.momentId);
     final byId = {for (final m in media) m.id: m};
     final page = DiaryPageData.parse(moment?.notes);
     // Drop photos whose media was deleted.
@@ -93,6 +103,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     setState(() {
       _media = byId;
       _setCustomStickers(stickers);
+      _voices = {for (final v in voices) v.id: v};
       _page = page;
       _snapshot = page.toJson();
       _loaded = true;
@@ -237,6 +248,27 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       w: aspect < 0.5 ? 0.5 : 0.3,
       sticker: ref,
       aspect: aspect,
+    );
+    _page.elements.add(e);
+    _selectedId = e.id;
+    _commit();
+  }
+
+  Future<void> _addVoice() async {
+    final rec = await showRecordSheet(context);
+    if (!mounted || rec == null) return;
+    final note = await _repo.addVoiceNote(widget.momentId, rec.path,
+        duration: rec.duration, waveform: rec.waveform);
+    if (!mounted) return;
+    _voices[note.id] = note;
+    final e = PageElement(
+      id: PageElement.newId(),
+      type: ElementType.voice,
+      x: 0.5,
+      y: _visibleCenterY,
+      w: 0.66,
+      aspect: voiceAspect,
+      voiceId: note.id,
     );
     _page.elements.add(e);
     _selectedId = e.id;
@@ -462,6 +494,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
                   onAddText: _addText,
                   onAddSticker: _addSticker,
                   onStartDraw: _startDrawing,
+                  onAddVoice: _addVoice,
                   onEditText: _editText,
                   onCycleSize: _cycleSize,
                   onPickColor: _pickColor,
@@ -575,6 +608,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
             ElementType.photo => 'Foto',
             ElementType.sticker => 'Stiker',
             ElementType.drawing => 'Coretan',
+            ElementType.voice => 'Rekaman suara',
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -590,6 +624,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
               size: size,
               media: e.mediaId == null ? null : _media[e.mediaId],
               customStickerPaths: _customStickers,
+              voiceNotes: _voices,
             ),
           ),
         ),
@@ -684,6 +719,7 @@ class _Toolbar extends StatelessWidget {
     required this.onAddText,
     required this.onAddSticker,
     required this.onStartDraw,
+    required this.onAddVoice,
     required this.onEditText,
     required this.onCycleSize,
     required this.onPickColor,
@@ -703,6 +739,7 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onAddText;
   final VoidCallback onAddSticker;
   final VoidCallback onStartDraw;
+  final VoidCallback onAddVoice;
   final ValueChanged<PageElement> onEditText;
   final ValueChanged<PageElement> onCycleSize;
   final ValueChanged<PageElement> onPickColor;
@@ -727,6 +764,7 @@ class _Toolbar extends StatelessWidget {
         _ToolButton(icon: Icons.title, label: 'Teks', onTap: onAddText),
         _ToolButton(icon: Icons.emoji_nature_outlined, label: 'Stiker', onTap: onAddSticker),
         _ToolButton(icon: Icons.gesture, label: 'Coret', onTap: onStartDraw),
+        _ToolButton(icon: Icons.mic_none, label: 'Suara', onTap: onAddVoice),
       ];
     } else {
       final alignIcon = switch (e.align) {

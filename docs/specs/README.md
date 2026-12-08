@@ -11,6 +11,7 @@ Satu dokumen per task pengerjaan. Penomoran berurutan.
 | [004](004-moment-first-and-edit.md) | Alur B, tambah media ke momen, edit momen | Selesai (build & test via CI) |
 | [005](005-diary-page-canvas.md) | Halaman diary (a): kanvas bebas, foto & teks | Selesai (build & test via CI) |
 | [006](006-diary-stickers-drawing.md) | Halaman diary (b): sticker & coretan | Selesai (build & test via CI) |
+| [007](007-diary-voice-note.md) | Halaman diary (c): voice note | Selesai (build & test via CI) |
 
 ## Template
 ```markdown

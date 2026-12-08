@@ -134,4 +134,16 @@ void main() {
       expect(page.elements.single.type, ElementType.text);
     });
   });
+
+  test('voice element round-trip', () {
+    final page = DiaryPageData([
+      PageElement(
+          id: 'v', type: ElementType.voice, x: 0.5, y: 0.5, w: 0.66,
+          aspect: voiceAspect, voiceId: 7),
+    ]);
+    final e = DiaryPageData.parse(page.toJson()).elements.single;
+    expect(e.type, ElementType.voice);
+    expect(e.voiceId, 7);
+    expect(elementSize(e, 300).height, closeTo(300 * 0.66 * voiceAspect, 1e-9));
+  });
 }

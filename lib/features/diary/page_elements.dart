@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import 'page_model.dart';
 import 'stickers.dart';
+import 'voice_note.dart';
 
 /// Paper color of the diary page. Stays light in dark mode, like real paper.
 const pagePaper = Color(0xFFFCFBF8);
@@ -21,6 +22,7 @@ class PageElementView extends StatelessWidget {
     required this.size,
     this.media,
     this.customStickerPaths = const {},
+    this.voiceNotes = const {},
   });
 
   final PageElement element;
@@ -31,12 +33,18 @@ class PageElementView extends StatelessWidget {
   /// Custom sticker id → PNG path.
   final Map<int, String> customStickerPaths;
 
+  /// Voice note id → voice note.
+  final Map<int, VoiceNote> voiceNotes;
+
   @override
   Widget build(BuildContext context) {
     final e = element;
     switch (e.type) {
       case ElementType.drawing:
         return CustomPaint(painter: DrawingPainter(e.strokes));
+      case ElementType.voice:
+        return VoiceNoteView(
+            note: voiceNotes[e.voiceId], height: size.height);
       case ElementType.sticker:
         final ref = e.sticker ?? '';
         if (ref.startsWith('b:')) {

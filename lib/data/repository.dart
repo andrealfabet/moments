@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -421,6 +422,14 @@ class MomentsRepository {
         'UPDATE media SET moment_id = ?, sort_order = sort_order + ? WHERE moment_id = ?',
         [intoId, maxSort + 1, fromId],
       );
+      await txn.rawUpdate('UPDATE voice_notes SET moment_id = ? WHERE moment_id = ?',
+          [intoId, fromId]);
+      final notes = await txn.query('moments',
+          columns: ['id', 'notes'], where: 'id IN (?, ?)', whereArgs: [intoId, fromId]);
+      String? notesOf(int id) =>
+          notes.firstWhere((r) => r['id'] == id, orElse: () => const {})['notes'] as String?;
+      await txn.update('moments', {'notes': mergeNotesJson(notesOf(intoId), notesOf(fromId))},
+          where: 'id = ?', whereArgs: [intoId]);
       await txn.delete('moments', where: 'id = ?', whereArgs: [fromId]);
       await txn.rawUpdate('''
         UPDATE moments SET updated_at = ?,
@@ -490,6 +499,50 @@ class MomentsRepository {
     await _deleteFile(sticker.path);
   }
 
+  // ---------------------------------------------------------- voice notes
+
+  /// Moves a recorded audio file into app storage and registers it.
+  Future<VoiceNote> addVoiceNote(int momentId, String tempPath,
+      {required Duration duration, required List<double> waveform}) async {
+    final db = await _database;
+    final target = await _newMediaPath(tempPath);
+    final source = File(tempPath);
+    try {
+      await source.rename(target);
+    } on FileSystemException {
+      await source.copy(target);
+      await source.delete();
+    }
+    final bars = [for (final v in waveform) (v * 100).roundToDouble() / 100];
+    final id = await db.insert('voice_notes', {
+      'moment_id': momentId,
+      'path': target,
+      'duration_ms': duration.inMilliseconds,
+      'waveform': jsonEncode(bars),
+      'created_at': _now,
+    });
+    return VoiceNote(
+        id: id, momentId: momentId, path: target, duration: duration, waveform: bars);
+  }
+
+  Future<List<VoiceNote>> voiceNotesOfMoment(int momentId) async {
+    final db = await _database;
+    final rows = await db.query('voice_notes',
+        where: 'moment_id = ?', whereArgs: [momentId]);
+    return rows.map(VoiceNote.fromRow).toList();
+  }
+
+  /// Deletes voice notes of a moment that the diary page no longer uses.
+  /// Called when the editor closes (after undo history is gone).
+  Future<void> deleteUnusedVoiceNotes(int momentId, Set<int> usedIds) async {
+    final db = await _database;
+    for (final v in await voiceNotesOfMoment(momentId)) {
+      if (usedIds.contains(v.id)) continue;
+      await db.delete('voice_notes', where: 'id = ?', whereArgs: [v.id]);
+      await _deleteFile(v.path);
+    }
+  }
+
   // -------------------------------------------------------------- deletes
 
   Future<void> deleteMedia(MediaItem item) async {
@@ -512,6 +565,7 @@ class MomentsRepository {
 
   Future<void> deleteMoment(int momentId) async {
     final items = await mediaOfMoment(momentId);
+    final voices = await voiceNotesOfMoment(momentId);
     final db = await _database;
     await db.transaction((txn) async {
       await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
@@ -520,6 +574,9 @@ class MomentsRepository {
     });
     for (final item in items) {
       await _deleteFile(item.path);
+    }
+    for (final v in voices) {
+      await _deleteFile(v.path);
     }
     _changed();
   }
@@ -531,4 +588,42 @@ class MomentsRepository {
       // Already gone; nothing to do.
     }
   }
+}
+
+/// Appends the diary page elements of [from] below those of [into].
+/// Works on the raw JSON so the data layer does not depend on the UI model.
+String? mergeNotesJson(String? into, String? from) {
+  List<Map<String, Object?>> elements(String? json) {
+    if (json == null || json.isEmpty) return [];
+    try {
+      final map = jsonDecode(json) as Map<String, Object?>;
+      return [
+        for (final e in (map['elements'] as List? ?? const []))
+          Map<String, Object?>.from(e as Map),
+      ];
+    } on FormatException {
+      return [];
+    }
+  }
+
+  final a = elements(into);
+  final b = elements(from);
+  if (b.isEmpty) return into;
+  if (a.isEmpty) return from;
+  var bottom = 0.0;
+  for (final e in a) {
+    final y = (e['y'] as num?)?.toDouble() ?? 0;
+    final w = (e['w'] as num?)?.toDouble() ?? 0;
+    if (y + w > bottom) bottom = y + w;
+  }
+  var top = double.infinity;
+  for (final e in b) {
+    final y = (e['y'] as num?)?.toDouble() ?? 0;
+    if (y < top) top = y;
+  }
+  final shift = bottom + 0.2 - top;
+  for (final e in b) {
+    e['y'] = ((e['y'] as num?)?.toDouble() ?? 0) + shift;
+  }
+  return jsonEncode({'v': 1, 'elements': [...a, ...b]});
 }

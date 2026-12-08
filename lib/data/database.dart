@@ -3,7 +3,21 @@ import 'package:sqflite/sqflite.dart';
 
 /// v1: moments, media, tags, media_tags
 /// v2: stickers (custom cutout stickers, FR-11.4)
-const _schemaVersion = 2;
+/// v3: voice_notes (FR-11.5)
+const _schemaVersion = 3;
+
+Future<void> _createV3(DatabaseExecutor db) async {
+  await db.execute('''
+    CREATE TABLE voice_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      moment_id INTEGER NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+      path TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      waveform TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )''');
+  await db.execute('CREATE INDEX idx_voice_moment ON voice_notes(moment_id)');
+}
 
 Future<void> _createV2(DatabaseExecutor db) => db.execute('''
   CREATE TABLE stickers (
@@ -59,9 +73,11 @@ Future<Database> openMomentsDatabase(String directory) {
       batch.execute('CREATE INDEX idx_media_tags_tag ON media_tags(tag_id)');
       await batch.commit(noResult: true);
       await _createV2(db);
+      await _createV3(db);
     },
     onUpgrade: (db, oldVersion, newVersion) async {
       if (oldVersion < 2) await _createV2(db);
+      if (oldVersion < 3) await _createV3(db);
     },
   );
 }

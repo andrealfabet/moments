@@ -70,6 +70,7 @@ flutter run            # ke HP Android/emulator yang terhubung
 | `path` | ^1.9.1 | Utilitas path file | Paket Dart resmi |
 | `video_player` | ^2.14.1 | Memutar video di viewer | Plugin resmi; hanya diinisialisasi saat video dibuka |
 | `intl` | ^0.20.3 | Format tanggal Bahasa Indonesia | Paket Dart resmi |
+| `record` | ^7.2.0 | Merekam voice note (AAC `.m4a`) | Native MediaRecorder, ringan; pemutaran memakai `video_player` yang sudah ada |
 
 Dev: `flutter_test`, `flutter_lints` ^6.0.0.
 
@@ -77,7 +78,6 @@ Dev: `flutter_test`, `flutter_lints` ^6.0.0.
 | Paket (kandidat) | Untuk | Requirement |
 |---|---|---|
 | `file_picker` | Lampiran file selain foto/video (PDF, dokumen) | FR-01 |
-| `record` + `just_audio` | Voice note + widget pemutar | FR-11.5 |
 | `perfect_freehand` | Coretan tangan halus | FR-11.2 |
 | `flutter_quill` / `appflowy_editor` | Rich text di dalam kotak teks halaman | FR-11.2 |
 | ML Kit Subject Segmentation / TFLite | Sticker cutout otomatis | FR-11.4 |
@@ -137,6 +137,7 @@ lib/
 | `tags` | id, name (UNIQUE) | Nama sudah dinormalisasi (`a-z0-9-`) |
 | `media_tags` | media_id, tag_id | PK gabungan, `ON DELETE CASCADE` |
 | `stickers` (v2) | id, path, created_at | Sticker buatan sendiri (PNG di `stickers/`), spec 006 |
+| `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Rekaman suara halaman diary (`.m4a` di `media/`), spec 007 |
 
 Foreign key aktif (`PRAGMA foreign_keys = ON`). Perubahan skema memakai `onUpgrade` dengan nomor versi.
 
@@ -156,7 +157,7 @@ Foreign key aktif (`PRAGMA foreign_keys = ON`). Perubahan skema memakai `onUpgra
 | Izin | Sumber | Kapan diminta |
 |---|---|---|
 | `CAMERA` | plugin `camera` | Saat membuka layar capture |
-| `RECORD_AUDIO` | plugin `camera` | Saat merekam video |
+| `RECORD_AUDIO` | plugin `camera`, `record` | Saat merekam video atau voice note |
 | Akses galeri | Tidak perlu (Photo Picker) | — |
 | `INTERNET` | **Tidak ada di build rilis** | Ditambahkan nanti hanya untuk backup (FR-09) |
 

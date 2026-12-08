@@ -45,7 +45,7 @@ class DiaryPageData {
       .join('\n');
 }
 
-enum ElementType { photo, text, sticker, drawing }
+enum ElementType { photo, text, sticker, drawing, voice }
 
 /// One pen stroke of a drawing element. Points and width are relative to the
 /// element width (x 0..1, y 0..aspect), so drawings scale with the element.
@@ -99,6 +99,9 @@ const pageColors = <String, Color>{
   'white': Color(0xFFFFFFFF),
 };
 
+/// Height / width of the voice note widget.
+const voiceAspect = 0.2;
+
 /// Font size presets (page-width units). On a 360 px page: 14, 18, 27, 40 px.
 const fontSizePresets = <double>[0.04, 0.05, 0.075, 0.11];
 
@@ -120,6 +123,7 @@ class PageElement {
     this.align = TextAlign.left,
     this.font = PageFont.sans,
     this.sticker,
+    this.voiceId,
     List<DrawStroke>? strokes,
   }) : strokes = strokes ?? [];
 
@@ -146,6 +150,9 @@ class PageElement {
   // sticker: `b:<builtin id>` or `c:<custom sticker id>`; uses [aspect]
   String? sticker;
 
+  // voice: id in `voice_notes`; uses [aspect] (pill shape)
+  int? voiceId;
+
   // drawing: strokes relative to element width; uses [aspect]
   List<DrawStroke> strokes;
 
@@ -169,6 +176,10 @@ class PageElement {
         },
         if (type == ElementType.sticker) ...{
           'sticker': sticker,
+          'aspect': aspect,
+        },
+        if (type == ElementType.voice) ...{
+          'voiceId': voiceId,
           'aspect': aspect,
         },
         if (type == ElementType.drawing) ...{
@@ -204,6 +215,7 @@ class PageElement {
       align: TextAlign.values.asNameMap()[j['align']] ?? TextAlign.left,
       font: PageFont.values.asNameMap()[j['font']] ?? PageFont.sans,
       sticker: j['sticker'] as String?,
+      voiceId: j['voiceId'] as int?,
       strokes: [
         for (final s in (j['strokes'] as List? ?? const []))
           DrawStroke.fromJson(s as Map<String, Object?>),
@@ -237,6 +249,7 @@ Size elementSize(PageElement e, double pageWidth) {
       return Size(width, (width - 2 * b) * e.aspect + 2 * b);
     case ElementType.sticker:
     case ElementType.drawing:
+    case ElementType.voice:
       return Size(width, width * e.aspect);
     case ElementType.text:
       final tp = TextPainter(
