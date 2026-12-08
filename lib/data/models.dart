@@ -27,6 +27,8 @@ class Moment {
     this.coverMediaId,
     this.notes,
     this.notesText,
+    this.noteColor,
+    this.locked = false,
   });
 
   final int id;
@@ -41,6 +43,13 @@ class Moment {
   /// Plain text of the diary page (search snippets).
   final String? notesText;
 
+  /// Sticky-note color key chosen by the user (`null` = automatic, spec 014).
+  final String? noteColor;
+
+  /// Protected by a 6-digit PIN (spec 015). The hash never leaves the
+  /// repository.
+  final bool locked;
+
   factory Moment.fromRow(Map<String, Object?> r) => Moment(
     id: r['id'] as int,
     name: r['name'] as String,
@@ -49,6 +58,8 @@ class Moment {
     coverMediaId: r['cover_media_id'] as int?,
     notes: r['notes'] as String?,
     notesText: r['notes_text'] as String?,
+    noteColor: r['note_color'] as String?,
+    locked: r['pin_hash'] != null,
   );
 }
 

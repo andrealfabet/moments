@@ -7,7 +7,7 @@ import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_thumb.dart';
-import '../moment/moment_detail_screen.dart';
+import '../lock/lock_flow.dart';
 import '../tag/tag_detail_screen.dart';
 
 /// Offline search over moment names, tags and diary-page text (FR-06).
@@ -192,13 +192,10 @@ class _MomentResult extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final base = TextStyle(color: scheme.onSurface);
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
-    final snippet = textSnippet(m.notesText, query);
+    // Locked moments show no cover and no diary text (spec 015).
+    final snippet = m.locked ? null : textSnippet(m.notesText, query);
     return InkWell(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MomentDetailScreen(momentId: m.id),
-        ),
-      ),
+      onTap: () => openMoment(context, m),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         child: Row(
@@ -206,10 +203,23 @@ class _MomentResult extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: 56,
-              child: MediaThumb(
-                path: summary.coverPath,
-                type: summary.coverType,
-              ),
+              child: m.locked
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: scheme.outline),
+                      ),
+                      child: Icon(
+                        Icons.lock_outline,
+                        color: scheme.onSurfaceVariant,
+                        semanticLabel: 'Locked',
+                      ),
+                    )
+                  : MediaThumb(
+                      path: summary.coverPath,
+                      type: summary.coverType,
+                    ),
             ),
             const SizedBox(width: 14),
             Expanded(

@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../core/dates.dart';
+import '../core/lockout.dart';
 import '../core/tag_normalizer.dart';
 import 'database.dart';
 import 'models.dart';
@@ -285,7 +289,7 @@ class MomentsRepository {
     final where = q.isEmpty
         ? ''
         : r"WHERE mo.name_key LIKE ? ESCAPE '\' "
-              r"OR lower(mo.notes_text) LIKE ? ESCAPE '\'";
+              r"OR (mo.pin_hash IS NULL AND lower(mo.notes_text) LIKE ? ESCAPE '\')";
     final like = '%${escapeLike(q)}%';
     final rows = await db.rawQuery(
       '''
@@ -321,15 +325,18 @@ class MomentsRepository {
       '''
       SELECT t.name, COUNT(m.id) AS media_count,
         (SELECT m2.path FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
-         WHERE mt2.tag_id = t.id AND m2.is_draft = 0
+         LEFT JOIN moments lm2 ON lm2.id = m2.moment_id
+         WHERE mt2.tag_id = t.id AND m2.is_draft = 0 AND lm2.pin_hash IS NULL
          ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_path,
         (SELECT m2.type FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
-         WHERE mt2.tag_id = t.id AND m2.is_draft = 0
+         LEFT JOIN moments lm2 ON lm2.id = m2.moment_id
+         WHERE mt2.tag_id = t.id AND m2.is_draft = 0 AND lm2.pin_hash IS NULL
          ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_type
       FROM tags t
       JOIN media_tags mt ON mt.tag_id = t.id
       JOIN media m ON m.id = mt.media_id AND m.is_draft = 0
-      $where
+      LEFT JOIN moments lm ON lm.id = m.moment_id
+      WHERE lm.pin_hash IS NULL ${where.isEmpty ? '' : 'AND ${where.substring(6)}'}
       GROUP BY t.id
       ORDER BY MAX(m.created_at) DESC''',
       q.isEmpty ? null : ['%${escapeLike(q)}%'],
@@ -379,7 +386,12 @@ class MomentsRepository {
     return rows.map((r) => r['name'] as String).toList();
   }
 
+  /// Pseudo moment id for media whose moment was deleted (spec 014).
+  static const noMomentId = -1;
+
   /// All media with [tag], grouped by their moment (newest moment first).
+  /// Media of locked moments are hidden; media without a moment are grouped
+  /// under [noMomentId] ("No moment") at the end.
   Future<List<MomentGroup>> mediaByTag(String tag) async {
     final db = await _database;
     final rows = await db.rawQuery(
@@ -389,22 +401,22 @@ class MomentsRepository {
       FROM media m
       JOIN media_tags mt ON mt.media_id = m.id
       JOIN tags t ON t.id = mt.tag_id
-      JOIN moments mo ON mo.id = m.moment_id
-      WHERE t.name = ? AND m.is_draft = 0
-      ORDER BY mo.moment_date DESC, mo.id, m.sort_order''',
+      LEFT JOIN moments mo ON mo.id = m.moment_id
+      WHERE t.name = ? AND m.is_draft = 0 AND mo.pin_hash IS NULL
+      ORDER BY mo.id IS NULL, mo.moment_date DESC, mo.id, m.sort_order, m.id''',
       [tag],
     );
     final groups = <int, MomentGroup>{};
     for (final r in rows) {
-      final momentId = r['mo_id'] as int;
+      final momentId = r['mo_id'] as int? ?? noMomentId;
       final group = groups.putIfAbsent(
         momentId,
         () => MomentGroup(
           moment: Moment(
             id: momentId,
-            name: r['mo_name'] as String,
-            dateKey: r['mo_date'] as String,
-            createdAt: r['mo_created'] as int,
+            name: momentId == noMomentId ? 'No moment' : r['mo_name'] as String,
+            dateKey: r['mo_date'] as String? ?? '',
+            createdAt: r['mo_created'] as int? ?? 0,
             coverMediaId: r['mo_cover'] as int?,
           ),
           items: [],
@@ -413,6 +425,174 @@ class MomentsRepository {
       group.items.add(MediaItem.fromRow(r));
     }
     return groups.values.toList();
+  }
+
+  /// Tags of every media item in a moment (for the tag filter, spec 016).
+  Future<Map<int, Set<String>>> tagsByMediaOfMoment(int momentId) async {
+    final db = await _database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT m.id AS media_id, t.name FROM media m
+      JOIN media_tags mt ON mt.media_id = m.id
+      JOIN tags t ON t.id = mt.tag_id
+      WHERE m.moment_id = ?''',
+      [momentId],
+    );
+    final map = <int, Set<String>>{};
+    for (final r in rows) {
+      map.putIfAbsent(r['media_id'] as int, () => {}).add(r['name'] as String);
+    }
+    return map;
+  }
+
+  // --------------------------------------------------------- notes & locks
+
+  /// Sticky-note color of a moment (`null` = automatic, spec 014).
+  Future<void> setNoteColor(int momentId, String? colorKey) async {
+    final db = await _database;
+    await db.update(
+      'moments',
+      {'note_color': colorKey},
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    _changed();
+  }
+
+  static String _hashPin(String pin, String salt) {
+    var digest = utf8.encode('$salt:$pin');
+    for (var i = 0; i < 20000; i++) {
+      digest = Uint8List.fromList(sha256.convert(digest).bytes);
+    }
+    return base64Encode(digest);
+  }
+
+  /// Locks a moment with a 6-digit PIN (spec 015). Only a salted hash is
+  /// stored.
+  Future<void> setPin(int momentId, String pin) async {
+    final rnd = math.Random.secure();
+    final salt = base64Encode(List<int>.generate(16, (_) => rnd.nextInt(256)));
+    final db = await _database;
+    await db.update(
+      'moments',
+      {
+        'pin_hash': _hashPin(pin, salt),
+        'pin_salt': salt,
+        'lock_fails': 0,
+        'lock_first_fail_at': null,
+        'lock_level': 0,
+        'lock_until': null,
+      },
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    _changed();
+  }
+
+  /// Removes the lock (caller must have verified the PIN first).
+  Future<void> clearPin(int momentId) async {
+    final db = await _database;
+    await db.update(
+      'moments',
+      {
+        'pin_hash': null,
+        'pin_salt': null,
+        'lock_fails': 0,
+        'lock_first_fail_at': null,
+        'lock_level': 0,
+        'lock_until': null,
+      },
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    _changed();
+  }
+
+  Future<LockoutState> lockoutState(int momentId) async {
+    final db = await _database;
+    final rows = await db.query(
+      'moments',
+      columns: ['lock_fails', 'lock_first_fail_at', 'lock_level', 'lock_until'],
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    if (rows.isEmpty) return LockoutState.initial;
+    final r = rows.first;
+    DateTime? t(Object? v) =>
+        v == null ? null : DateTime.fromMillisecondsSinceEpoch(v as int);
+    return LockoutState(
+      fails: r['lock_fails'] as int? ?? 0,
+      firstFailAt: t(r['lock_first_fail_at']),
+      level: r['lock_level'] as int? ?? 0,
+      lockedUntil: t(r['lock_until']),
+    );
+  }
+
+  /// Checks a PIN and applies the lockout rules (core/lockout.dart).
+  /// On [PinOutcome.delete] the moment **and its media** are deleted.
+  Future<PinAttemptResult> tryPin(int momentId, String pin) async {
+    final db = await _database;
+    final rows = await db.query(
+      'moments',
+      columns: ['pin_hash', 'pin_salt'],
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    if (rows.isEmpty || rows.first['pin_hash'] == null) {
+      return const PinAttemptResult(PinOutcome.unlocked, LockoutState.initial);
+    }
+    final state = await lockoutState(momentId);
+    final now = DateTime.now();
+    final correct =
+        !state.isLocked(now) &&
+        _hashPin(pin, rows.first['pin_salt'] as String) ==
+            rows.first['pin_hash'];
+    final result = applyPinAttempt(state, correct: correct, now: now);
+    if (result.outcome == PinOutcome.delete) {
+      await deleteMoment(momentId);
+      return result;
+    }
+    final s2 = result.state;
+    await db.update(
+      'moments',
+      {
+        'lock_fails': s2.fails,
+        'lock_first_fail_at': s2.firstFailAt?.millisecondsSinceEpoch,
+        'lock_level': s2.level,
+        'lock_until': s2.lockedUntil?.millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [momentId],
+    );
+    return result;
+  }
+
+  /// Deletes a moment but keeps its photos, videos, files and their tags
+  /// (spec 014): they move to "No moment" and stay visible in Tags.
+  Future<void> deleteMomentKeepMedia(int momentId) async {
+    final voices = await voiceNotesOfMoment(momentId);
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'media',
+        {'moment_id': null},
+        where: 'moment_id = ?',
+        whereArgs: [momentId],
+      );
+      await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
+    });
+    for (final v in voices) {
+      await _deleteFile(v.path);
+    }
+    _changed();
+  }
+
+  /// Deletes several media items at once (spec 016).
+  Future<void> deleteMediaItems(List<MediaItem> items) async {
+    for (final item in items) {
+      await deleteMedia(item, notify: false);
+    }
+    _changed();
   }
 
   /// Existing moment with the same name + date, if any (case-insensitive).
@@ -696,7 +876,7 @@ class MomentsRepository {
 
   // -------------------------------------------------------------- deletes
 
-  Future<void> deleteMedia(MediaItem item) async {
+  Future<void> deleteMedia(MediaItem item, {bool notify = true}) async {
     final db = await _database;
     await db.transaction((txn) async {
       await txn.delete('media', where: 'id = ?', whereArgs: [item.id]);
@@ -714,7 +894,7 @@ class MomentsRepository {
       );
     });
     await _deleteFile(item.path);
-    _changed();
+    if (notify) _changed();
   }
 
   Future<void> deleteMoment(int momentId) async {

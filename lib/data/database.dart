@@ -8,7 +8,22 @@ import 'notes_text.dart';
 /// v3: voice_notes (FR-11.5)
 /// v4: settings (small key-value preferences, e.g. home layout)
 /// v5: moments.notes_text (plain text of the diary page, for search FR-06)
-const _schemaVersion = 5;
+/// v6: moments.note_color + PIN lock columns (specs 014, 015)
+const _schemaVersion = 6;
+
+Future<void> _createV6(DatabaseExecutor db) async {
+  for (final column in [
+    'note_color TEXT',
+    'pin_hash TEXT',
+    'pin_salt TEXT',
+    'lock_fails INTEGER NOT NULL DEFAULT 0',
+    'lock_first_fail_at INTEGER',
+    'lock_level INTEGER NOT NULL DEFAULT 0',
+    'lock_until INTEGER',
+  ]) {
+    await db.execute('ALTER TABLE moments ADD COLUMN $column');
+  }
+}
 
 Future<void> _createV5(DatabaseExecutor db, {bool backfill = false}) async {
   await db.execute('ALTER TABLE moments ADD COLUMN notes_text TEXT');
@@ -104,12 +119,14 @@ Future<Database> openMomentsDatabase(String directory) {
       await _createV3(db);
       await _createV4(db);
       await _createV5(db);
+      await _createV6(db);
     },
     onUpgrade: (db, oldVersion, newVersion) async {
       if (oldVersion < 2) await _createV2(db);
       if (oldVersion < 3) await _createV3(db);
       if (oldVersion < 4) await _createV4(db);
       if (oldVersion < 5) await _createV5(db, backfill: true);
+      if (oldVersion < 6) await _createV6(db);
     },
   );
 }

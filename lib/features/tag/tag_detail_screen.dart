@@ -5,7 +5,7 @@ import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
-import '../moment/moment_detail_screen.dart';
+import '../lock/lock_flow.dart';
 
 /// Group by Tag: all media with one tag, grouped per source moment.
 class TagDetailScreen extends StatefulWidget {
@@ -69,23 +69,7 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
               for (final g in groups) ...[
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
-                  sliver: SliverToBoxAdapter(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                      title: Text(
-                        g.moment.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      subtitle: Text(formatMomentDate(g.moment.dateKey)),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              MomentDetailScreen(momentId: g.moment.id),
-                        ),
-                      ),
-                    ),
-                  ),
+                  sliver: SliverToBoxAdapter(child: _GroupHeader(g.moment)),
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -97,6 +81,35 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Header of one moment group. Opens the moment via [openMoment] (spec 015);
+/// the "No moment" group (spec 014) has no date, chevron or tap.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.moment);
+
+  final Moment moment;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Text(
+      moment.name,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (moment.id == MomentsRepository.noMomentId) {
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        title: title,
+      );
+    }
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      title: title,
+      subtitle: Text(formatMomentDate(moment.dateKey)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => openMoment(context, moment),
     );
   }
 }
