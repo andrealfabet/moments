@@ -5,12 +5,13 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../theme.dart';
 import 'page_model.dart';
 import 'stickers.dart';
 import 'voice_note.dart';
 
 /// Paper color of the diary page. Stays light in dark mode, like real paper.
-const pagePaper = Color(0xFFFCFBF8);
+const pagePaper = AppColors.pagePaper;
 
 /// Paints one element at its unrotated [size]; rotation/position are applied
 /// by the parent.

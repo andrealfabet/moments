@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../theme.dart';
 import '../../widgets/media_thumb.dart';
 import 'page_model.dart';
 import 'stickers.dart';
@@ -204,13 +205,22 @@ class _StickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Every sticker sits on a paper tile so ink-colored stickers stay
+    // visible in dark mode (spec 011).
     Widget cell(String label, Widget child, StickerChoice choice) => Semantics(
       button: true,
       label: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => Navigator.pop(context, choice),
-        child: Padding(padding: const EdgeInsets.all(10), child: child),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Material(
+          color: AppColors.pagePaper,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => Navigator.pop(context, choice),
+            child: Padding(padding: const EdgeInsets.all(10), child: child),
+          ),
+        ),
       ),
     );
 

@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.4 — under discussion |
+| Status | Draft v1.5 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -339,7 +339,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 4. **Typography as structure.** Hierarchy is built from font size & weight, not from excessive boxes, lines, and icons. Maximum 1–2 typefaces.
 5. **Short flow.** Capture → tags → moment name → save, without unnecessary extra screens. Primary actions in the thumb zone (bottom of the screen).
 6. **Consistent.** 8pt grid, uniform corner radius, icons from a single set.
-7. **Light & dark mode** from the start. Dark mode must not feel "too dark": **proposal "Dim"** (warm charcoal #1C1B19, surfaces #262522) with stickers shown on paper tiles in the picker and sticky notes kept as paper — see the design canvas page "Dark theme" (pending approval, Open Question 27).
+7. **Light & dark mode** from the start. Dark mode uses the **"Dim"** palette (warm charcoal #1C1B19, surfaces #262522); stickers sit on paper tiles in the picker and sticky notes stay paper with ink text (spec 011, canvas page "Dark theme").
 
 ### 8.2 What to Avoid ("AI slop" traits)
 - Purple/neon blue gradients, glassmorphism, glow, and heavy shadows.
@@ -456,7 +456,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 24. ~~Built-in stickers~~ → decided: own designs + free assets from Flaticon. **License note:** Flaticon's free license requires attribution (needs a credits page in the app); check each asset's terms before bundling.
 25. **Android cutout:** may ML Kit be used (model downloaded once via Google Play Services), or must it be 100% offline with a model bundled in the app (larger app size)?
 26. ~~Page export~~ → decided: yes (FR-11.7).
-27. **Dark theme "Dim":** approve the proposal on the design canvas page "Dark theme" (softer warm dark palette, stickers on paper tiles in the picker, sticky notes stay paper with ink text/bullet)? Code changes start after approval.
+27. ~~Dark theme "Dim"~~ → decided: approved and implemented (spec 011).
 28. **Diary editing improvements (feedback 2026-12-08):** approve the proposals on the design canvas (App screens, row 4): (a) while an item is selected, a two-finger pinch/twist **anywhere on the page** rotates and resizes it (small stickers are hard to grab); (b) **Mirror** and **Mirror copy** for stickers and drawings; (c) a richer **30-color palette** with "Recent" colors for text and pen (stored as hex, existing color names keep working)? Code changes start after approval.
 ---
 
@@ -499,6 +499,8 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | App UI and all documentation in English | User decision |
 | 2026-12-08 | Moments tab: grid (thumbnails) or sticky-note list, user's choice | User feedback after the first test build |
 | 2026-12-08 | Working rules in docs/WORKFLOW.md: every feedback change goes design → review → docs → code, and design boards + docs stay in sync with shipped code | User request |
+| 2026-12-08 | Dark theme "Dim" approved and implemented | Feedback F-07/F-08: app too dark, invisible stickers, sticky notes sinking in dark mode |
+| 2026-12-08 | Every feedback is logged in docs/FEEDBACK.md; the canvas shows only the latest design (outdated boards removed) | User request (F-13) |
 
 ---
 
@@ -520,3 +522,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.2 | 2026-12-08 | FR-06 search implemented |
 | 1.3 | 2026-12-08 | Working rules (docs/WORKFLOW.md); dark theme "Dim" proposal and Open Question 27 |
 | 1.4 | 2026-12-08 | Open Question 28: two-finger rotate anywhere, mirror, richer color palette (design proposals) |
+| 1.5 | 2026-12-08 | Dark theme "Dim" implemented (spec 011); feedback log docs/FEEDBACK.md |

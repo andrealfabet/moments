@@ -178,14 +178,20 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 ---
 
 ## 8. Design & Theme
-| Token | Light | Dark |
+| Token | Light | Dark ("Dim", spec 011) |
 |---|---|---|
-| Background | `#FAFAF8` | `#121212` |
-| Surface (card) | `#FFFFFF` | `#1C1B1A` |
-| Primary text (ink) | `#141414` | `#F3F2EE` |
-| Secondary text | `#6B6862` | `#A19D95` |
-| Line | `#E7E5E0` | `#2C2A27` |
+| Background | `#FAFAF8` | `#1C1B19` |
+| Surface (card, sheet) | `#FFFFFF` | `#262522` |
+| Raised surface | `#FFFFFF` | `#302E2B` |
+| Primary text (ink) | `#141414` | `#F0EDE7` |
+| Secondary text | `#6B6862` | `#ABA69D` |
+| Line | `#E7E5E0` | `#3A3835` |
 | Accent (record red) | `#FF4D2E` | `#FF4D2E` |
+| Diary paper | `#FCFBF8` | `#FCFBF8` (paper stays light) |
+| Desk around paper | `#EEECE7` | `#1C1B19` |
+| Sticky notes | `#FFF1B8` `#FFE1E6` `#DCE8FF` `#DDF3E4` | `#EFE3A6` `#EFD2D8` `#CDDAF0` `#CDE3D4`, ink text |
+
+Stickers in the picker always sit on paper tiles (`#FCFBF8`). All tokens live in `lib/theme.dart`; the design system boards on the canvas show the same values.
 
 Typography: Space Grotesk for headings (display/headline/title), system font for body text. No gradients, glassmorphism, or emoji as icons (see REQUIREMENTS section 8).
 

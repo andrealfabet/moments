@@ -418,7 +418,8 @@ class _MomentTile extends StatelessWidget {
   }
 }
 
-/// Soft pastel notes, cycling through a small palette.
+/// Soft pastel paper notes, cycling through a small palette. In dark mode
+/// they stay paper (slightly dimmed) with ink text, like the diary page.
 const _noteColorsLight = [
   Color(0xFFFFF1B8), // yellow
   Color(0xFFFFE1E6), // pink
@@ -426,11 +427,14 @@ const _noteColorsLight = [
   Color(0xFFDDF3E4), // green
 ];
 const _noteColorsDark = [
-  Color(0xFF3A3420),
-  Color(0xFF3A2729),
-  Color(0xFF232C3D),
-  Color(0xFF223328),
+  Color(0xFFEFE3A6),
+  Color(0xFFEFD2D8),
+  Color(0xFFCDDAF0),
+  Color(0xFFCDE3D4),
 ];
+const _noteInk = AppColors.ink;
+const _noteMutedLight = Color(0xFF6B6862);
+const _noteMutedDark = Color(0xFF5E5A53);
 
 class _MomentNote extends StatelessWidget {
   const _MomentNote({required this.summary, required this.index});
@@ -443,11 +447,11 @@ class _MomentNote extends StatelessWidget {
     final m = summary.moment;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = dark ? _noteColorsDark : _noteColorsLight;
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    const ink = _noteInk;
+    final muted = dark ? _noteMutedDark : _noteMutedLight;
     return Material(
       color: colors[index % colors.length],
-      elevation: dark ? 0 : 1,
+      elevation: 1,
       shadowColor: const Color(0x33000000),
       borderRadius: const BorderRadius.only(
         topLeft: Radius.circular(3),
@@ -473,7 +477,10 @@ class _MomentNote extends StatelessWidget {
                 child: Container(
                   width: 7,
                   height: 7,
-                  decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(
+                    color: ink,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
               const SizedBox(width: 14),

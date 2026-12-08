@@ -17,12 +17,14 @@ These rules keep the **design canvas**, the **docs** and the **code** telling th
 | Tech stack, schema, tools | [docs/TECH_STACK.md](TECH_STACK.md) |
 | What each task built and how to verify it | [docs/specs/](specs/) (one file per task) |
 | How the app looks | Design canvas: https://claude.ai/artifact/LtLjpiFY3vW3qqZtBKRDQz — pages **Brand**, **App screens**, **Design system**, **Dark theme** |
+| Every piece of feedback and its outcome | [docs/FEEDBACK.md](FEEDBACK.md) |
 | These rules | `docs/WORKFLOW.md` |
 
 ## 2. Feedback → change flow (mandatory)
 
 Every change that comes from feedback (bug report, design comment, new idea) goes through these steps **in order**:
 
+0. **Record it.** Add a row to [docs/FEEDBACK.md](FEEDBACK.md) (ID, date, summary, source, status). Update the row's status and links at every step below.
 1. **Design first.** Update or add the affected boards in the design canvas (screens and/or design-system boards). Mark proposals clearly (e.g. "Proposal").
 2. **Review.** The owner reviews the design (comments on the canvas or in chat). Iterate on the design — not on code — until approved.
 3. **Docs.** Update the documents the change touches:
@@ -30,14 +32,15 @@ Every change that comes from feedback (bug report, design comment, new idea) goe
    - `docs/specs/` — a new spec for a new task, or a "Fix history" / updated section in the existing spec for a fix.
    - `docs/TECH_STACK.md` — when dependencies, schema, permissions, tools or conventions change.
 4. **Code.** Implement exactly what the approved design and docs say.
-5. **Sync back.** If implementation forced a difference, update the design boards and docs to match what shipped.
+5. **Sync back.** Update the design boards and docs to match what shipped. **The canvas shows the latest version only:** when a proposal is implemented, turn its boards into the current design (drop "Proposal" labels) and **delete boards that are outdated** (old options, "before" states, superseded palettes). History lives in git, specs and FEEDBACK.md — not on the canvas.
 6. **Verify & commit** (see sections 4 and 5).
 
 Exceptions — pure bug fixes with no visible change (crash, failing test, build config) skip steps 1–2 but still update the spec's "Fix history" (step 3).
 
 ## 3. Definition of done (per task)
 
-- [ ] Design canvas shows the change (if visible to users), light **and** dark theme when colors are involved.
+- [ ] Feedback row in `docs/FEEDBACK.md` set to Done with links.
+- [ ] Design canvas shows the change (if visible to users), light **and** dark theme when colors are involved; outdated boards removed.
 - [ ] `REQUIREMENTS.md` decision log + changelog updated.
 - [ ] Spec written/updated in `docs/specs/` and listed in `docs/specs/README.md`.
 - [ ] `docs/TECH_STACK.md` updated if needed.

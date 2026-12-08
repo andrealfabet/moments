@@ -568,11 +568,9 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: dark ? const Color(0xFF0D0D0D) : const Color(0xFFEEECE7),
+      backgroundColor: dark ? AppColors.darkBackground : AppColors.lightDesk,
       appBar: AppBar(
-        backgroundColor: dark
-            ? const Color(0xFF0D0D0D)
-            : const Color(0xFFEEECE7),
+        backgroundColor: dark ? AppColors.darkBackground : AppColors.lightDesk,
         title: const Text('Diary page'),
         actions: [
           IconButton(

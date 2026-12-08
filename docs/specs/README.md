@@ -15,6 +15,7 @@ One document per work task. Numbered sequentially.
 | [008](008-diary-templates-export.md) | Diary page (d): template carousel & export | Done (build & tests via CI) |
 | [009](009-moment-list-layouts.md) | Moments tab: grid or sticky-note list | Done (build & tests via CI) |
 | [010](010-search.md) | Search: moments, tags, diary text | Done (build & tests via CI) |
+| [011](011-dark-theme-dim.md) | Dark theme "Dim", sticker tiles, paper sticky notes | Done (build & tests via CI) |
 
 ## Template
 ```markdown
