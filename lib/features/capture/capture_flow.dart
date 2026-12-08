@@ -1,8 +1,12 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/dates.dart';
 import '../../core/text.dart';
+import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../moment/moment_detail_screen.dart';
 import 'capture_screen.dart';
@@ -111,4 +115,28 @@ Future<bool> _resolveExistingDraft(BuildContext context) async {
     return true;
   }
   return choice == 'include';
+}
+
+/// Android may stop moments while the phone's camera app is open (low
+/// memory). The shot is then handed over on the next start; this puts it into
+/// the draft so the Home draft banner offers it (spec 018). Returns how many
+/// items were recovered.
+Future<int> recoverLostCaptures() async {
+  if (!Platform.isAndroid) return 0;
+  final LostDataResponse response;
+  try {
+    response = await ImagePicker().retrieveLostData();
+  } catch (_) {
+    return 0;
+  }
+  if (response.isEmpty) return 0;
+  final files = response.files ?? const <XFile>[];
+  final type = response.type == RetrieveType.video
+      ? MediaType.video
+      : MediaType.photo;
+  final repo = MomentsRepository.instance;
+  for (final f in files) {
+    await repo.addDraft(f.path, type: type, move: true);
+  }
+  return files.length;
 }

@@ -1,21 +1,20 @@
-import 'dart:async';
-
-import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/text.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
-import '../../theme.dart';
+import '../../widgets/capture_button.dart';
 import '../../widgets/media_thumb.dart';
 import 'capture_flow.dart';
 import 'tag_step_screen.dart';
 
-enum _Mode { photo, video }
-
 /// Repeated capture into one draft batch (REQUIREMENTS 5.1, Step 2 + 5.3).
-/// Every shot is saved to local storage immediately as a draft item.
+///
+/// Photos and videos are taken with the phone's own camera app (spec 018,
+/// feedback F-26), one shot per launch; every shot is saved to local storage
+/// immediately as a draft item.
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key, this.target});
 
@@ -26,88 +25,22 @@ class CaptureScreen extends StatefulWidget {
   State<CaptureScreen> createState() => _CaptureScreenState();
 }
 
-class _CaptureScreenState extends State<CaptureScreen>
-    with WidgetsBindingObserver {
+class _CaptureScreenState extends State<CaptureScreen> {
   final _repo = MomentsRepository.instance;
+  final _picker = ImagePicker();
 
-  CameraController? _controller;
-  String? _cameraError;
   bool _busy = false;
-  _Mode _mode = _Mode.photo;
-  bool _recording = false;
-  Duration _recordElapsed = Duration.zero;
-  Timer? _recordTimer;
   List<MediaItem> _drafts = [];
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _loadDrafts();
-    _initCamera();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _recordTimer?.cancel();
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final c = _controller;
-    if (state == AppLifecycleState.inactive) {
-      if (c != null && c.value.isInitialized) {
-        if (_recording) _stopVideo();
-        _controller = null;
-        c.dispose();
-        if (mounted) setState(() {});
-      }
-    } else if (state == AppLifecycleState.resumed && _controller == null) {
-      _initCamera();
-    }
   }
 
   Future<void> _loadDrafts() async {
     final items = await _repo.draftItems();
     if (mounted) setState(() => _drafts = items);
-  }
-
-  Future<void> _initCamera() async {
-    try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        setState(() => _cameraError = 'No camera found.');
-        return;
-      }
-      final back = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
-        orElse: () => cameras.first,
-      );
-      final controller = CameraController(
-        back,
-        ResolutionPreset.high, // high, not max: lighter files & memory
-        enableAudio: true,
-      );
-      await controller.initialize();
-      if (!mounted) {
-        await controller.dispose();
-        return;
-      }
-      setState(() {
-        _controller = controller;
-        _cameraError = null;
-      });
-    } on CameraException catch (e) {
-      if (!mounted) return;
-      setState(
-        () => _cameraError = e.code == 'CameraAccessDenied'
-            ? 'Camera permission denied. Enable it in Settings, or pick from your gallery.'
-            : 'The camera could not be opened.',
-      );
-    }
   }
 
   Future<void> _addItem(
@@ -125,65 +58,40 @@ class _CaptureScreenState extends State<CaptureScreen>
     if (mounted) setState(() => _drafts = [..._drafts, item]);
   }
 
-  Future<void> _takePhoto() async {
-    final c = _controller;
-    if (c == null || _busy || c.value.isTakingPicture) return;
+  /// Opens the phone's camera app; the file it returns is moved into the
+  /// draft (the picker's copy lives in the app cache).
+  Future<void> _shoot(MediaType type) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
-      final file = await c.takePicture();
-      await _addItem(file.path, MediaType.photo, move: true);
-    } on CameraException {
-      _toast('Could not take the photo.');
+      final file = type == MediaType.video
+          ? await _picker.pickVideo(source: ImageSource.camera)
+          : await _picker.pickImage(source: ImageSource.camera);
+      if (file != null) await _addItem(file.path, type, move: true);
+    } on PlatformException catch (e) {
+      _toast(
+        e.code == 'no_available_camera'
+            ? 'No camera app found on this phone.'
+            : 'The camera app could not be opened.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _toggleVideo() async {
-    if (_recording) {
-      await _stopVideo();
-    } else {
-      final c = _controller;
-      if (c == null || _busy) return;
-      try {
-        await c.startVideoRecording();
-        _recordElapsed = Duration.zero;
-        _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (mounted) {
-            setState(() => _recordElapsed += const Duration(seconds: 1));
-          }
-        });
-        setState(() => _recording = true);
-      } on CameraException {
-        _toast('Could not record video.');
-      }
-    }
-  }
-
-  Future<void> _stopVideo() async {
-    final c = _controller;
-    _recordTimer?.cancel();
-    if (c == null || !c.value.isRecordingVideo) {
-      if (mounted) setState(() => _recording = false);
-      return;
-    }
-    try {
-      final file = await c.stopVideoRecording();
-      if (mounted) setState(() => _recording = false);
-      await _addItem(file.path, MediaType.video, move: true);
-    } on CameraException {
-      if (mounted) setState(() => _recording = false);
-      _toast('Could not save the video.');
-    }
-  }
-
   Future<void> _pickFromGallery() async {
-    final picked = await ImagePicker().pickMultipleMedia();
-    for (final f in picked) {
-      final type = MediaType.fromPath(f.path) == MediaType.video
-          ? MediaType.video
-          : MediaType.photo;
-      await _addItem(f.path, type, name: f.name);
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final picked = await _picker.pickMultipleMedia();
+      for (final f in picked) {
+        final type = MediaType.fromPath(f.path) == MediaType.video
+            ? MediaType.video
+            : MediaType.photo;
+        await _addItem(f.path, type, name: f.name);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -200,7 +108,6 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   Future<void> _finish() async {
-    if (_recording) await _stopVideo();
     if (!mounted || _drafts.isEmpty) return;
     final target = widget.target;
     final count = _drafts.length;
@@ -246,350 +153,216 @@ class _CaptureScreenState extends State<CaptureScreen>
     _loadDrafts();
   }
 
-  String get _elapsedLabel {
-    final m = _recordElapsed.inMinutes.toString().padLeft(2, '0');
-    final s = (_recordElapsed.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
-    const fg = Colors.white;
-    return Theme(
-      data: buildTheme(Brightness.dark),
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _TopBar(
-                targetLabel: widget.target?.label,
-                recording: _recording,
-                elapsed: _elapsedLabel,
-                onClose: () => Navigator.of(context).maybePop(),
-              ),
-              Expanded(child: _buildPreview()),
-              if (_drafts.isNotEmpty)
-                _DraftStrip(items: _drafts, onRemove: _removeDraft),
-              const SizedBox(height: 12),
-              _ModeSwitch(
-                value: _mode,
-                enabled: !_recording,
-                onChanged: (m) => setState(() => _mode = m),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: 'Pick from gallery',
-                          onPressed: _recording ? null : _pickFromGallery,
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
-                            color: fg,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                    ),
-                    _Shutter(
-                      mode: _mode,
-                      recording: _recording,
-                      enabled: _controller != null && !_busy,
-                      onPressed: _mode == _Mode.photo
-                          ? _takePhoto
-                          : _toggleVideo,
-                    ),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _drafts.isEmpty ? null : _finish,
-                          style: TextButton.styleFrom(
-                            foregroundColor: fg,
-                            disabledForegroundColor: Colors.white38,
-                            textStyle: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          child: Text(
-                            _drafts.isEmpty
-                                ? 'Done'
-                                : 'Done (${_drafts.length})',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final label = widget.target?.label;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Close (draft is kept)',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close),
         ),
       ),
-    );
-  }
-
-  Widget _buildPreview() {
-    final c = _controller;
-    if (_cameraError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            _cameraError!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, height: 1.5),
-          ),
-        ),
-      );
-    }
-    if (c == null || !c.value.isInitialized) {
-      return const SizedBox.expand();
-    }
-    final size = c.value.previewSize;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            // previewSize is landscape; the UI is portrait.
-            width: size?.height ?? 1,
-            height: size?.width ?? 1,
-            child: CameraPreview(c),
-          ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Capture', style: theme.textTheme.headlineMedium),
+                  const SizedBox(height: 4),
+                  Text(
+                    label == null
+                        ? "Opens your phone's camera app."
+                        : 'To: $label',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: muted,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _drafts.isEmpty
+                  ? _EmptyDraft(color: muted)
+                  : _DraftGrid(items: _drafts, onRemove: _removeDraft),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _Action(
+                    hexcode: '1F5BC', // framed picture
+                    label: 'Gallery',
+                    semantics: 'Pick from gallery',
+                    size: 56,
+                    iconSize: 34,
+                    onPressed: _busy ? null : _pickFromGallery,
+                  ),
+                  _Action(
+                    hexcode: CaptureButton.cameraHexcode,
+                    label: 'Photo',
+                    semantics: 'Take photo with the camera app',
+                    size: 72,
+                    iconSize: 48,
+                    onPressed: _busy ? null : () => _shoot(MediaType.photo),
+                  ),
+                  _Action(
+                    hexcode: '1F4F9', // video camera
+                    label: 'Video',
+                    semantics: 'Record video with the camera app',
+                    size: 56,
+                    iconSize: 36,
+                    onPressed: _busy ? null : () => _shoot(MediaType.video),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: FilledButton(
+                onPressed: _drafts.isEmpty || _busy ? null : _finish,
+                child: Text(
+                  _drafts.isEmpty ? 'Done' : 'Done (${_drafts.length})',
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.targetLabel,
-    required this.recording,
-    required this.elapsed,
-    required this.onClose,
+class _Action extends StatelessWidget {
+  const _Action({
+    required this.hexcode,
+    required this.label,
+    required this.semantics,
+    required this.size,
+    required this.iconSize,
+    required this.onPressed,
   });
 
-  final String? targetLabel;
-  final bool recording;
-  final String elapsed;
-  final VoidCallback onClose;
+  final String hexcode;
+  final String label;
+  final String semantics;
+  final double size;
+  final double iconSize;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 56,
-      child: Row(
+      width: 104,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            tooltip: 'Close (draft is kept)',
-            onPressed: onClose,
-            icon: const Icon(Icons.close, color: Colors.white),
+          EmojiCircleButton(
+            hexcode: hexcode,
+            label: semantics,
+            size: size,
+            iconSize: iconSize,
+            onPressed: onPressed,
           ),
-          Expanded(
-            child: Center(
-              child: recording
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.accent,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          elapsed,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    )
-                  : targetLabel == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      'To: $targetLabel',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
-                      ),
-                    ),
+          const SizedBox(height: 8),
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          const SizedBox(width: 48),
         ],
       ),
     );
   }
 }
 
-class _DraftStrip extends StatelessWidget {
-  const _DraftStrip({required this.items, required this.onRemove});
+class _EmptyDraft extends StatelessWidget {
+  const _EmptyDraft({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Text(
+          "Take photos and videos with your phone's camera app, or pick them "
+          'from your gallery. They collect here until you tap Done.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: color, fontSize: 15, height: 1.5),
+        ),
+      ),
+    );
+  }
+}
+
+class _DraftGrid extends StatelessWidget {
+  const _DraftGrid({required this.items, required this.onRemove});
 
   final List<MediaItem> items;
   final ValueChanged<MediaItem> onRemove;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 76,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        scrollDirection: Axis.horizontal,
-        reverse: true,
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final item = items[items.length - 1 - i];
-          return SizedBox(
-            width: 56,
-            height: 56,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: MediaThumb(path: item.path, type: item.type),
-                ),
-                Positioned(
-                  top: -8,
-                  right: -8,
-                  child: Semantics(
-                    button: true,
-                    label: 'Remove item',
-                    child: GestureDetector(
-                      onTap: () => onRemove(item),
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: Colors.black,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white54),
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                      ),
+    final scheme = Theme.of(context).colorScheme;
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final item = items[i];
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: MediaThumb(path: item.path, type: item.type),
+            ),
+            Positioned(
+              top: -8,
+              right: -8,
+              child: Semantics(
+                button: true,
+                label: 'Remove item',
+                child: GestureDetector(
+                  onTap: () => onRemove(item),
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outline),
                     ),
+                    child: Icon(Icons.close, size: 14, color: scheme.onSurface),
                   ),
                 ),
-              ],
+              ),
             ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ModeSwitch extends StatelessWidget {
-  const _ModeSwitch({
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final _Mode value;
-  final bool enabled;
-  final ValueChanged<_Mode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget item(_Mode m, String label) {
-      final selected = m == value;
-      return TextButton(
-        onPressed: enabled ? () => onChanged(m) : null,
-        style: TextButton.styleFrom(
-          foregroundColor: selected ? Colors.white : Colors.white60,
-          disabledForegroundColor: selected ? Colors.white : Colors.white30,
-          textStyle: TextStyle(
-            fontSize: 14,
-            letterSpacing: 0.6,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          ),
-        ),
-        child: Text(label),
-      );
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [item(_Mode.photo, 'PHOTO'), item(_Mode.video, 'VIDEO')],
-    );
-  }
-}
-
-class _Shutter extends StatelessWidget {
-  const _Shutter({
-    required this.mode,
-    required this.recording,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final _Mode mode;
-  final bool recording;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final inner = mode == _Mode.video
-        ? AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: recording ? 26 : 54,
-            height: recording ? 26 : 54,
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(recording ? 6 : 27),
-            ),
-          )
-        : Container(
-            width: 58,
-            height: 58,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-          );
-    return Semantics(
-      button: true,
-      label: mode == _Mode.photo
-          ? 'Take photo'
-          : (recording ? 'Stop recording' : 'Start recording'),
-      child: GestureDetector(
-        onTap: enabled || recording ? onPressed : null,
-        child: Opacity(
-          opacity: enabled || recording ? 1 : 0.4,
-          child: Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 4),
-            ),
-            alignment: Alignment.center,
-            child: inner,
-          ),
-        ),
-      ),
+          ],
+        );
+      },
     );
   }
 }

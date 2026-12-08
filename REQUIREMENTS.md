@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v2.1 — under discussion |
+| Status | Draft v2.2 — under discussion |
 | Created | 2026-12-08 |
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-09 |
 | Owner | (fill in the product owner's name) |
 
 > This document will keep being updated. The **Open Questions** and **Decision Log** sections are used to record what has / has not been decided.
@@ -186,7 +186,7 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 ## 6. Functional Requirements
 
 ### FR-01 — Capture Media
-- Take photos and record videos from the device camera.
+- Take photos and record videos with the phone's own camera app (one shot per launch, collected in the draft — spec 018).
 - Choose files from the gallery/storage (multi-select).
 - Many items per capture session.
 - *(Needs confirmation)* Record audio/voice notes?
@@ -365,7 +365,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 
 | Permission | Purpose | Required? |
 |---|---|---|
-| Camera | Moment photos & videos | Yes (when capturing) |
+| Camera | Held by the phone's camera app, not by moments (spec 018) | No |
 | Microphone | Record sound in videos and voice notes in notes | Yes (when recording) |
 | Media / file access (photo picker) | Upload files from the gallery | Yes (when uploading) |
 | Internet | **Only** for backup/restore | Only when backing up |
@@ -514,6 +514,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Black-hole delete animation (GPU shader, top-right corner) | Feedback F-23 |
 | 2026-12-08 | Capture button: Chrome-style ring, option C (red / ink / sand) | Feedback F-24 |
 | 2026-12-08 | Capture button = OpenMoji "camera" emoji on a paper circle (replaces the ring) | Feedback F-25 |
+| 2026-12-09 | Photos and videos are taken with the phone's own camera app; the in-app camera is removed (option A) | Feedback F-26: use the phone's camera features (e.g. Infinix AI Camera); smaller app, no CAMERA permission |
 
 ---
 
@@ -542,3 +543,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.9 | 2026-12-08 | Open Question 30: feedback F-15 … F-24 design proposals |
 | 2.0 | 2026-12-08 | Specs 014–017 implemented: sticky-note colors & swipe, delete keeps media, PIN lock, tag filter, multi-select, black-hole animation, capture ring |
 | 2.1 | 2026-12-08 | Capture button: OpenMoji camera (F-25) |
+| 2.2 | 2026-12-09 | FR-01: capture with the phone's camera app, in-app camera removed (F-26, spec 018) |

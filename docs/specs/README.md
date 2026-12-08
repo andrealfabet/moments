@@ -22,6 +22,7 @@ One document per work task. Numbered sequentially.
 | [015](015-moment-lock-pin.md) | Lock a moment with a 6-digit PIN, lockout, auto-delete | Done (build & tests via CI) |
 | [016](016-tag-filter-multiselect.md) | Moment detail: tag filter, multi-select delete | Done (build & tests via CI) |
 | [017](017-black-hole-animation.md) | Black-hole delete animation | Done (build & tests via CI) |
+| [018](018-phone-camera-capture.md) | Capture with the phone's camera app (in-app camera removed) | Done (build & tests via CI) |
 
 ## Template
 ```markdown

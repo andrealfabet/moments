@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-09 |
 | Related documents | [REQUIREMENTS.md](../REQUIREMENTS.md), [docs/specs/](specs/) |
 
 This document describes the technologies used, the reasons for them, and the project's technical rules. Whenever there is a new dependency or tool, this document is updated.
@@ -63,8 +63,7 @@ flutter run            # to a connected Android phone/emulator
 | Package | Version | Function | Why chosen |
 |---|---|---|---|
 | `material_ui` | ^1.1.0 (lock 1.13.0) | Material 3 components | Official Flutter package |
-| `camera` | ^0.12.2 | Camera preview, take photos, record video | Official plugin; full control for repeated capture on one screen (FR-01) |
-| `image_picker` | ^1.2.4 | Pick multiple photos/videos from the gallery | Official plugin; on Android uses the system **Photo Picker** → no storage permission needed |
+| `image_picker` | ^1.2.4 | Take photos/videos with the phone's camera app; pick multiple photos/videos from the gallery | Official plugin; camera app via `ACTION_IMAGE_CAPTURE` / `ACTION_VIDEO_CAPTURE` (spec 018); gallery via the system **Photo Picker** → no camera or storage permission needed |
 | `sqflite` | ^2.4.6 | SQLite database | Lightweight, mature, no build_runner |
 | `path_provider` | ^2.1.6 | App documents directory location | Official plugin |
 | `path` | ^1.9.1 | File path utilities | Official Dart package |
@@ -129,7 +128,7 @@ lib/
 ├── stickers/             # self-made sticker PNGs (cutout)
 └── media/                # all photos, videos, files (unique timestamp-based names)
 ```
-- Camera files are **moved** (not copied) to `media/` immediately after capture → the draft is safe if the app is closed.
+- Camera files (returned by the phone's camera app into the app cache) are **moved** (not copied) to `media/` immediately → the draft is safe if the app is closed. A shot returned after Android stopped the app is recovered on the next start (`retrieveLostData`).
 - Gallery files are **copied** to `media/` so they remain even if the original file is deleted.
 
 ### 5.2 Database schema (v1)
@@ -163,8 +162,8 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 ### 6.1 Permissions
 | Permission | Source | When requested |
 |---|---|---|
-| `CAMERA` | `camera` plugin | When opening the capture screen |
-| `RECORD_AUDIO` | `camera`, `record` plugins | When recording video or a voice note |
+| `CAMERA` | **Not declared** — the phone's camera app takes photos/videos (spec 018) | — |
+| `RECORD_AUDIO` | `record` plugin | When recording a voice note |
 | Gallery access (read) | Not needed (Photo Picker) | — |
 | `WRITE_EXTERNAL_STORAGE` (maxSdk 29) | app manifest, for `gal` | Saving exports on Android 8–10 only |
 | `INTERNET` | **Not in the release build** | Added later only for backup (FR-09) |

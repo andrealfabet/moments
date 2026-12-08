@@ -34,6 +34,8 @@ The first core feature: users can take photos/videos repeatedly, give tags and a
 - Simple text empty state.
 
 ### Capture (`features/capture/capture_screen.dart`)
+> Superseded by [spec 018](018-phone-camera-capture.md): the in-app camera below was replaced by the phone's camera app (feedback F-26).
+
 - Back camera, `ResolutionPreset.high`, preview fills the area (crop cover).
 - **PHOTO / VIDEO** modes. Photo: tap the shutter. Video: tap to start/stop; red indicator + timer.
 - **Repeated capture:** every result is immediately moved to app storage and recorded as a draft (`is_draft = 1`).

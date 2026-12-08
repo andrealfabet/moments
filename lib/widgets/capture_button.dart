@@ -17,25 +17,58 @@ class CaptureButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return EmojiCircleButton(
+      hexcode: cameraHexcode,
+      label: 'Capture moment',
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// An OpenMoji emoji on a paper circle with a soft shadow (specs 014, 018).
+/// Faded and inactive when [onPressed] is null.
+class EmojiCircleButton extends StatelessWidget {
+  const EmojiCircleButton({
+    super.key,
+    required this.hexcode,
+    required this.label,
+    required this.onPressed,
+    this.size = 72,
+    this.iconSize = 48,
+  });
+
+  final String hexcode;
+  final String label;
+  final VoidCallback? onPressed;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
     return Semantics(
       button: true,
-      label: 'Capture moment',
-      child: Material(
-        color: AppColors.pagePaper,
-        shape: const CircleBorder(),
-        elevation: 3,
-        shadowColor: const Color(0x55000000),
-        child: InkResponse(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: SizedBox.square(
-            dimension: 72,
-            child: Center(
-              child: SvgPicture.asset(
-                openMojiAsset(cameraHexcode),
-                width: 48,
-                height: 48,
-                excludeFromSemantics: true,
+      enabled: enabled,
+      label: label,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Material(
+          color: AppColors.pagePaper,
+          shape: const CircleBorder(),
+          elevation: enabled ? 3 : 0,
+          shadowColor: const Color(0x55000000),
+          child: InkResponse(
+            onTap: onPressed,
+            customBorder: const CircleBorder(),
+            child: SizedBox.square(
+              dimension: size,
+              child: Center(
+                child: SvgPicture.asset(
+                  openMojiAsset(hexcode),
+                  width: iconSize,
+                  height: iconSize,
+                  excludeFromSemantics: true,
+                ),
               ),
             ),
           ),

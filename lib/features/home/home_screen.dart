@@ -44,6 +44,10 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _data = _load();
     _repo.revision.addListener(_reload);
+    recoverLostCaptures().then((n) {
+      if (n == 0) return;
+      showAppMessage('${itemCount(n)} from the camera added to your draft');
+    });
     _repo.setting(_layoutKey).then((v) {
       if (!mounted || v == null) return;
       setState(() => _layout = MomentLayout.values.asNameMap()[v] ?? _layout);
