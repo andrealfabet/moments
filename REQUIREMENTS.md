@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.3 — under discussion |
+| Status | Draft v1.4 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -457,6 +457,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 25. **Android cutout:** may ML Kit be used (model downloaded once via Google Play Services), or must it be 100% offline with a model bundled in the app (larger app size)?
 26. ~~Page export~~ → decided: yes (FR-11.7).
 27. **Dark theme "Dim":** approve the proposal on the design canvas page "Dark theme" (softer warm dark palette, stickers on paper tiles in the picker, sticky notes stay paper with ink text/bullet)? Code changes start after approval.
+28. **Diary editing improvements (feedback 2026-12-08):** approve the proposals on the design canvas (App screens, row 4): (a) while an item is selected, a two-finger pinch/twist **anywhere on the page** rotates and resizes it (small stickers are hard to grab); (b) **Mirror** and **Mirror copy** for stickers and drawings; (c) a richer **30-color palette** with "Recent" colors for text and pen (stored as hex, existing color names keep working)? Code changes start after approval.
 ---
 
 ## 13. Decision Log
@@ -518,3 +519,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.1 | 2026-12-08 | FR-04: grid / sticky-note list layouts for moments |
 | 1.2 | 2026-12-08 | FR-06 search implemented |
 | 1.3 | 2026-12-08 | Working rules (docs/WORKFLOW.md); dark theme "Dim" proposal and Open Question 27 |
+| 1.4 | 2026-12-08 | Open Question 28: two-finger rotate anywhere, mirror, richer color palette (design proposals) |
