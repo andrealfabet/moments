@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.8 — under discussion |
+| Status | Draft v1.9 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -460,6 +460,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 27. ~~Dark theme "Dim"~~ → decided: approved and implemented (spec 011).
 28. ~~Diary editing improvements~~ → decided: approved and implemented (spec 012): two-finger rotate anywhere, Mirror / Mirror copy, 30-color palette with recent colors.
 29. ~~OpenMoji sticker library~~ → decided: approved and implemented (spec 013): all OpenMoji stickers with categories, search, recent, skin tones and Credits.
+30. **Feedback F-15 … F-24 (design proposals on the canvas, App screens rows 6–8):** centered sticky-note bullet; long-press note color (8 paper colors + automatic); swipe a note for **Lock** / **Delete**; delete keeps photos and tags (they appear in Tags under "No moment"); 6-digit PIN per moment with lock icon; wrong-PIN lockout ladder (3 wrong within 1 minute → wait 30 s, 45 s, 1 min, …) ending in automatic deletion; tag filter in moment detail (any of the selected tags); long-press multi-select delete for media; black-hole delete animation (top-right corner); Chrome-style capture ring (options A/B/C). To decide: (a) capture button option; (b) how many lockouts before automatic deletion and whether it also deletes the photos (otherwise locked photos become visible in Tags); (c) should a locked moment's photos be hidden from Tags, Search and covers (recommended).
 ---
 
 ## 13. Decision Log
@@ -531,3 +532,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.6 | 2026-12-08 | FR-11.2/11.3: two-finger rotate anywhere, mirror, richer palette (spec 012) |
 | 1.7 | 2026-12-08 | Open Question 29: OpenMoji sticker library proposal |
 | 1.8 | 2026-12-08 | OpenMoji stickers implemented (spec 013) |
+| 1.9 | 2026-12-08 | Open Question 30: feedback F-15 … F-24 design proposals |
