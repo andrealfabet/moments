@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v1.7 — under discussion |
+| Status | Draft v1.8 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-08 |
 | Owner | (fill in the product owner's name) |
@@ -454,12 +454,12 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 21. ~~Diary concept~~ → decided: notes per moment.
 22. ~~Page size~~ → decided: fixed width, extends downward.
 23. ~~Templates~~ → decided: proposed list, chosen via a carousel.
-24. ~~Built-in stickers~~ → decided: own designs + free assets from Flaticon. **License note:** Flaticon's free license requires attribution (needs a credits page in the app); check each asset's terms before bundling.
+24. ~~Built-in stickers~~ → decided: own designs (14 built-in) + the full **OpenMoji** library (CC BY-SA 4.0, credited in the app) — spec 013. (Flaticon was considered first; its terms forbid bulk use, see F-14.)
 25. **Android cutout:** may ML Kit be used (model downloaded once via Google Play Services), or must it be 100% offline with a model bundled in the app (larger app size)?
 26. ~~Page export~~ → decided: yes (FR-11.7).
 27. ~~Dark theme "Dim"~~ → decided: approved and implemented (spec 011).
 28. ~~Diary editing improvements~~ → decided: approved and implemented (spec 012): two-finger rotate anywhere, Mirror / Mirror copy, 30-color palette with recent colors.
-29. **OpenMoji sticker library (F-14):** approve the design on the canvas (App screens row 5 + Dark theme): all 4,495 OpenMoji stickers (CC BY-SA 4.0) in the sticker picker with categories, search, recent stickers, long-press skin tones and a Credits screen? Cost: about +5 MB app size (color SVGs) and the `flutter_svg` package.
+29. ~~OpenMoji sticker library~~ → decided: approved and implemented (spec 013): all OpenMoji stickers with categories, search, recent, skin tones and Credits.
 ---
 
 ## 13. Decision Log
@@ -505,6 +505,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Every feedback is logged in docs/FEEDBACK.md; the canvas shows only the latest design (outdated boards removed) | User request (F-13) |
 | 2026-12-08 | Two-finger rotate/resize anywhere on the page, Mirror / Mirror copy, 30-color palette with recent colors | Feedback F-09/F-10/F-11; approved design proposals |
 | 2026-12-08 | Stickers from OpenMoji (CC BY-SA 4.0), not Flaticon | Flaticon terms forbid bulk download/redistribution; OpenMoji is open-licensed (F-14) |
+| 2026-12-08 | Bundle the full OpenMoji 17.0.0 library (CC BY-SA 4.0) as stickers with a Credits screen | Approved design (F-14); +~5 MB app size accepted |
 
 ---
 
@@ -529,3 +530,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 1.5 | 2026-12-08 | Dark theme "Dim" implemented (spec 011); feedback log docs/FEEDBACK.md |
 | 1.6 | 2026-12-08 | FR-11.2/11.3: two-finger rotate anywhere, mirror, richer palette (spec 012) |
 | 1.7 | 2026-12-08 | Open Question 29: OpenMoji sticker library proposal |
+| 1.8 | 2026-12-08 | OpenMoji stickers implemented (spec 013) |

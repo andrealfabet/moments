@@ -1,0 +1,9 @@
+OpenMoji — the open-source emoji and icon project
+https://openmoji.org
+
+All emoji stickers in moments are designed by OpenMoji.
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The SVG files in this folder are unmodified in appearance; only whitespace and
+comments were removed to reduce size.

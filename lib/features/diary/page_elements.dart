@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../theme.dart';
+import 'openmoji.dart';
 import 'page_model.dart';
 import 'stickers.dart';
 import 'voice_note.dart';
@@ -47,7 +49,12 @@ class PageElementView extends StatelessWidget {
         return VoiceNoteView(note: voiceNotes[e.voiceId], height: size.height);
       case ElementType.sticker:
         final ref = e.sticker ?? '';
-        if (ref.startsWith('b:')) {
+        if (ref.startsWith('o:')) {
+          return SvgPicture.asset(
+            openMojiAsset(ref.substring(2)),
+            fit: BoxFit.contain,
+          );
+        } else if (ref.startsWith('b:')) {
           final builtin = builtinStickerById[ref.substring(2)];
           if (builtin != null) {
             return CustomPaint(painter: BuiltinStickerPainter(builtin));

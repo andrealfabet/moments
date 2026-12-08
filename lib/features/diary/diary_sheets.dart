@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../theme.dart';
 import '../../widgets/media_thumb.dart';
+import '../about/credits_screen.dart';
+import 'openmoji.dart';
 import 'page_model.dart';
 import 'stickers.dart';
 
@@ -234,8 +237,9 @@ Future<String?> showColorSheet(
   );
 }
 
-/// Result of the sticker sheet: a sticker reference (`b:<id>` / `c:<id>`),
-/// or [createFromPhoto] when the user wants to cut out a new one.
+/// Result of the sticker sheet: a sticker reference (`b:<id>` built-in,
+/// `c:<id>` custom, `o:<hexcode>` OpenMoji), or [createFromPhoto] when the
+/// user wants to cut out a new one.
 class StickerChoice {
   const StickerChoice.sticker(String this.ref) : createFromPhoto = false;
 
@@ -245,132 +249,338 @@ class StickerChoice {
   final bool createFromPhoto;
 }
 
+/// Sticker picker (spec 013): search, categories (Recent, Mine, Built-in and
+/// the OpenMoji groups), paper tiles, long-press skin tones, credits link.
 Future<StickerChoice?> showStickerSheet(
-  BuildContext context,
-  List<CustomSticker> custom,
-) {
+  BuildContext context, {
+  required List<CustomSticker> custom,
+  required List<String> recent,
+}) {
   return showModalBottomSheet<StickerChoice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (context) => ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-      ),
-      child: _StickerSheet(custom: custom),
+    builder: (context) => SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.86,
+      child: _StickerSheet(custom: custom, recent: recent),
     ),
   );
 }
 
-class _StickerSheet extends StatelessWidget {
-  const _StickerSheet({required this.custom});
+class _StickerSheet extends StatefulWidget {
+  const _StickerSheet({required this.custom, required this.recent});
 
   final List<CustomSticker> custom;
+  final List<String> recent;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Every sticker sits on a paper tile so ink-colored stickers stay
-    // visible in dark mode (spec 011).
-    Widget cell(String label, Widget child, StickerChoice choice) => Semantics(
-      button: true,
-      label: label,
-      child: Padding(
-        padding: const EdgeInsets.all(5),
+  State<_StickerSheet> createState() => _StickerSheetState();
+}
+
+class _StickerSheetState extends State<_StickerSheet> {
+  static const _recent = 'recent';
+  static const _mine = 'mine';
+  static const _builtin = 'builtin';
+
+  final _search = TextEditingController();
+  OpenMojiIndex? _index;
+  late String _tab = widget.recent.isNotEmpty ? _recent : 'smileys';
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
+    OpenMojiIndex.load().then((i) {
+      if (mounted) setState(() => _index = i);
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _pick(String ref) => Navigator.pop(context, StickerChoice.sticker(ref));
+
+  List<String> get _tabs => [_recent, _mine, _builtin, ...?_index?.groups];
+
+  String _tabLabel(String tab) => switch (tab) {
+    _recent => 'Recent',
+    _mine => 'Mine',
+    _builtin => 'Built-in',
+    _ => openMojiGroupLabels[tab] ?? tab,
+  };
+
+  /// Sticker references to show for the current tab or search.
+  (String, List<String>) _content() {
+    final index = _index;
+    final query = _search.text.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      final builtin = [
+        for (final s in builtinStickers)
+          if (s.label.toLowerCase().contains(query)) 'b:${s.id}',
+      ];
+      final emoji = index == null
+          ? const <String>[]
+          : [for (final i in index.search(query)) 'o:${i.hexcode}'];
+      final all = [...builtin, ...emoji];
+      return (all.isEmpty ? 'No stickers for "$query"' : 'Results', all);
+    }
+    switch (_tab) {
+      case _recent:
+        return (
+          widget.recent.isEmpty ? 'Stickers you use appear here' : 'Recent',
+          widget.recent,
+        );
+      case _mine:
+        return (
+          widget.custom.isEmpty
+              ? 'No stickers yet — use "Cut out from photo"'
+              : 'Mine',
+          [for (final s in widget.custom) 'c:${s.id}'],
+        );
+      case _builtin:
+        return ('Built-in', [for (final s in builtinStickers) 'b:${s.id}']);
+      default:
+        if (index == null) return ('', const []);
+        final g = index.groups.indexOf(_tab);
+        return (
+          openMojiGroupTitles[_tab] ?? _tab,
+          [for (final i in index.inGroup(g)) 'o:${i.hexcode}'],
+        );
+    }
+  }
+
+  Future<void> _showVariants(BuildContext cellContext, String hexcode) async {
+    final variants = _index?.variants[hexcode];
+    if (variants == null || variants.isEmpty) return;
+    final box = cellContext.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero);
+    final screen = MediaQuery.sizeOf(context);
+    final options = [hexcode, ...variants];
+    final width = (options.length * 50.0 + 12).clamp(0.0, screen.width - 16);
+    final left = origin.dx.clamp(8.0, screen.width - width - 8);
+    final top = (origin.dy - 66).clamp(8.0, screen.height - 70);
+    final chosen = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close skin tones',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogContext, _, _) => Stack(
+        children: [
+          Positioned(
+            left: left,
+            top: top,
+            width: width,
+            child: Material(
+              color: Colors.white,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                height: 60,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.all(6),
+                  children: [
+                    for (final h in options)
+                      Semantics(
+                        button: true,
+                        label: '${_index?.nameOf(hexcode) ?? 'Sticker'} $h',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => Navigator.pop(dialogContext, h),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: SvgPicture.asset(
+                                openMojiAsset(h),
+                                width: 38,
+                                height: 38,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null && mounted) _pick('o:$chosen');
+  }
+
+  Widget _cell(String ref) {
+    final index = _index;
+    final Widget art;
+    var label = 'Sticker';
+    if (ref.startsWith('o:')) {
+      final hex = ref.substring(2);
+      label = index?.nameOf(hex) ?? 'Emoji';
+      art = SvgPicture.asset(openMojiAsset(hex), fit: BoxFit.contain);
+    } else if (ref.startsWith('b:')) {
+      final s = builtinStickerById[ref.substring(2)];
+      label = s?.label ?? 'Sticker';
+      art = s == null
+          ? const SizedBox.shrink()
+          : Center(
+              child: AspectRatio(
+                aspectRatio: 1 / s.aspect,
+                child: CustomPaint(painter: BuiltinStickerPainter(s)),
+              ),
+            );
+    } else {
+      final id = int.tryParse(ref.substring(2));
+      final s = widget.custom.where((c) => c.id == id).firstOrNull;
+      label = 'My sticker';
+      art = s == null
+          ? const SizedBox.shrink()
+          : Image.file(File(s.path), fit: BoxFit.contain, cacheWidth: 200);
+    }
+    final hasVariants =
+        ref.startsWith('o:') &&
+        (index?.variants[ref.substring(2)]?.isNotEmpty ?? false);
+    return Builder(
+      builder: (cellContext) => Semantics(
+        button: true,
+        label: hasVariants ? '$label, long-press for skin tones' : label,
         child: Material(
           color: AppColors.pagePaper,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.pop(context, choice),
-            child: Padding(padding: const EdgeInsets.all(10), child: child),
+            onTap: () => _pick(ref),
+            onLongPress: hasVariants
+                ? () => _showVariants(cellContext, ref.substring(2))
+                : null,
+            child: Padding(padding: const EdgeInsets.all(8), child: art),
           ),
         ),
       ),
     );
+  }
 
-    return CustomScrollView(
-      shrinkWrap: true,
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          sliver: SliverToBoxAdapter(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Sticker',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (title, refs) = _content();
+    final total = _index?.total;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Sticker',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                TextButton.icon(
-                  onPressed: () =>
-                      Navigator.pop(context, const StickerChoice.create()),
-                  icon: const Icon(Icons.content_cut, size: 18),
-                  label: const Text('Cut out from photo'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurface,
-                  ),
-                ),
-              ],
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    Navigator.pop(context, const StickerChoice.create()),
+                icon: const Icon(Icons.content_cut, size: 18),
+                label: const Text('Cut out from photo'),
+                style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: TextField(
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: total == null
+                  ? 'Search stickers'
+                  : 'Search ${_thousands(total)} stickers',
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      onPressed: _search.clear,
+                      icon: const Icon(Icons.close),
+                    ),
             ),
           ),
         ),
-        if (custom.isNotEmpty) ...[
-          _label(context, 'Mine'),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            sliver: SliverGrid.count(
-              crossAxisCount: 4,
+        if (_search.text.isEmpty)
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               children: [
-                for (final s in custom)
-                  cell(
-                    'My sticker',
-                    Image.file(
-                      File(s.path),
-                      fit: BoxFit.contain,
-                      cacheWidth: 200,
+                for (final tab in _tabs)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(_tabLabel(tab)),
+                      selected: tab == _tab,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _tab = tab),
                     ),
-                    StickerChoice.sticker('c:${s.id}'),
                   ),
               ],
             ),
           ),
-        ],
-        _label(context, 'Built-in'),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-          sliver: SliverGrid.count(
-            crossAxisCount: 4,
-            children: [
-              for (final s in builtinStickers)
-                cell(
-                  s.label,
-                  Center(
-                    child: AspectRatio(
-                      aspectRatio: 1 / s.aspect,
-                      child: CustomPaint(painter: BuiltinStickerPainter(s)),
-                    ),
-                  ),
-                  StickerChoice.sticker('b:${s.id}'),
-                ),
-            ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+          child: Text(
+            title,
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+          ),
+        ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 5,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+            ),
+            itemCount: refs.length,
+            itemBuilder: (context, i) => _cell(refs[i]),
+          ),
+        ),
+        InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const CreditsScreen()),
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: scheme.outline)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: SafeArea(
+              top: false,
+              child: Text(
+                'Emoji by OpenMoji · CC BY-SA 4.0 — Credits',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              ),
+            ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _label(BuildContext context, String text) => SliverPadding(
-    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-    sliver: SliverToBoxAdapter(
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontSize: 13,
-        ),
-      ),
-    ),
-  );
+String _thousands(int n) {
+  final s = n.toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
+    buf.write(s[i]);
+  }
+  return buf.toString();
 }

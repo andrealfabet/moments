@@ -17,6 +17,7 @@ One document per work task. Numbered sequentially.
 | [010](010-search.md) | Search: moments, tags, diary text | Done (build & tests via CI) |
 | [011](011-dark-theme-dim.md) | Dark theme "Dim", sticker tiles, paper sticky notes | Done (build & tests via CI) |
 | [012](012-diary-rotate-mirror-colors.md) | Diary: two-finger rotate anywhere, mirror, 30-color palette | Done (build & tests via CI) |
+| [013](013-openmoji-stickers.md) | OpenMoji sticker library: picker, search, skin tones, credits | Done (build & tests via CI) |
 
 ## Template
 ```markdown

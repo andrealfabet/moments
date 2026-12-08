@@ -56,6 +56,8 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   String _penColor = '#141414';
   List<String> _recentColors = defaultRecentColors;
   static const _recentColorsKey = 'diary.recent_colors';
+  List<String> _recentStickers = [];
+  static const _recentStickersKey = 'diary.recent_stickers';
   int _penWidth = 1;
   static const _penWidths = [0.008, 0.016, 0.032]; // page-width units
   bool _loaded = false;
@@ -104,6 +106,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     final stickers = await _repo.customStickers();
     final voices = await _repo.voiceNotesOfMoment(widget.momentId);
     final recentJson = await _repo.setting(_recentColorsKey);
+    final recentStickersJson = await _repo.setting(_recentStickersKey);
     final byId = {for (final m in media) m.id: m};
     final page = DiaryPageData.parse(moment?.notes);
     // Drop photos whose media was deleted.
@@ -120,6 +123,10 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       _voices = {for (final v in voices) v.id: v};
       if (recentJson != null) {
         _recentColors = (jsonDecode(recentJson) as List).cast<String>();
+      }
+      if (recentStickersJson != null) {
+        _recentStickers = (jsonDecode(recentStickersJson) as List)
+            .cast<String>();
       }
       _page = page;
       _snapshot = page.toJson();
@@ -236,7 +243,16 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   }
 
   Future<void> _addSticker() async {
-    final choice = await showStickerSheet(context, _customStickerList);
+    final choice = await showStickerSheet(
+      context,
+      custom: _customStickerList,
+      recent: [
+        for (final r in _recentStickers)
+          if (!r.startsWith('c:') ||
+              _customStickers.containsKey(int.tryParse(r.substring(2))))
+            r,
+      ],
+    );
     if (!mounted || choice == null) return;
     String? ref = choice.ref;
     double aspect = 1;
@@ -256,7 +272,14 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       ref = 'c:${created.id}';
     }
     if (ref == null || !mounted) return;
-    if (ref.startsWith('b:')) {
+    _recentStickers = [
+      ref,
+      ..._recentStickers.where((r) => r != ref),
+    ].take(24).toList();
+    _repo.setSetting(_recentStickersKey, jsonEncode(_recentStickers));
+    if (ref.startsWith('o:')) {
+      aspect = 1; // OpenMoji art is square (72x72 viewBox)
+    } else if (ref.startsWith('b:')) {
       aspect = builtinStickerById[ref.substring(2)]?.aspect ?? 1;
     } else {
       final path = _customStickers[int.tryParse(ref.substring(2))];

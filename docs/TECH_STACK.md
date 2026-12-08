@@ -72,6 +72,7 @@ flutter run            # to a connected Android phone/emulator
 | `intl` | ^0.20.3 | Date formatting, English locale | Official Dart package |
 | `record` | ^7.2.0 | Record voice notes (AAC `.m4a`) | Native MediaRecorder, lightweight; playback uses the existing `video_player` |
 | `gal` | ^3.0.1 | Save page exports to the gallery | MediaStore; no permission on Android 11+ |
+| `flutter_svg` | ^2.5.1 | Renders OpenMoji SVG stickers | Pure Dart, vector rendering, works offline |
 | `share_plus` | ^13.3.1 | Share page exports via the share sheet | The most common Flutter community plugin |
 
 Dev: `flutter_test`, `flutter_lints` ^6.0.0.
@@ -139,7 +140,7 @@ lib/
 | `media_tags` | media_id, tag_id | Composite PK, `ON DELETE CASCADE` |
 | `stickers` (v2) | id, path, created_at | Self-made stickers (PNG in `stickers/`), spec 006 |
 | `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Diary page voice recordings (`.m4a` in `media/`), spec 007 |
-| `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012) |
+| `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012), `diary.recent_stickers` (JSON list, spec 013) |
 | `moments.notes_text` (v5) | plain text of the diary page | Kept in sync with `notes`; used by search, spec 010 |
 
 Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade` with a version number.
@@ -222,3 +223,13 @@ Typography: Space Grotesk for headings (display/headline/title), system font for
 - Solution:
   - **Now:** builds, tests, and APKs are produced on GitHub Actions (`.github/workflows/android.yml`, spec [003](specs/003-ci-android-build.md)).
   - **Permanent:** ask IT to add the Flutter SDK folder to the endpoint security allowlist so builds & `flutter run` can work locally.
+
+---
+
+## 12. Bundled assets
+| Folder | Content | Size | License |
+|---|---|---|---|
+| `assets/fonts/` | Space Grotesk variable font | 134 KB | SIL OFL 1.1 |
+| `assets/openmoji/` | 4,495 OpenMoji color SVGs + `index.json` (spec 013) | 14 MB raw, ~4.7 MB in the APK | CC BY-SA 4.0 (credit in the app) |
+
+Regenerate OpenMoji with `python -I tool/openmoji_import.py <openmoji.json> <svg-color-dir> <version>`.
