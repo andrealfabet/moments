@@ -26,7 +26,9 @@ Endpoint security (App Control) di laptop pengembang memblokir executable engine
 |---|---|
 | Runner | `ubuntu-latest` |
 | Java | Temurin 21 (cache Gradle) — lint Android Gradle Plugin butuh JDK 21 (`List.removeLast`) |
-| Flutter | 3.50.2 stable via `subosito/flutter-action@v2` (cache aktif) |
+| Flutter | 3.50.2 stable via `subosito/flutter-action` v2.23.0 (cache aktif) |
+| Actions | `checkout` v7.0.1, `setup-java` v6.3.0, `upload-artifact` v7.0.2 — semua runtime Node 24; **di-pin ke commit SHA** (komentar versi di sampingnya) |
+| Izin token | `permissions: contents: read` (least privilege) |
 | Signing | Release memakai debug key (lihat `build.gradle.kts`) — bisa dipasang langsung, **belum** untuk Play Store |
 
 ## Cara memakai
@@ -54,3 +56,4 @@ Endpoint security (App Control) di laptop pengembang memblokir executable engine
 | Tanggal | Masalah | Perbaikan |
 |---|---|---|
 | 2026-12-08 | Run pertama gagal di `lintVitalAnalyzeRelease` (`image_picker_android`, `camera_android_camerax`): `NoSuchMethodError: java.util.List.removeLast()` — lint berjalan di JDK 17, sedangkan method itu baru ada di Java 21 | CI memakai Temurin **JDK 21** (sama dengan mesin dev) |
+| 2026-12-08 | Warning: Node.js 20 deprecated (`checkout@v4`, `setup-java@v4`, `upload-artifact@v4`), `setup-java v4` tidak lagi diperbarui | Upgrade ke versi terbaru (Node 24), pin ke commit SHA agar tag tidak bisa diganti diam-diam (supply-chain), `permissions: contents: read` |
