@@ -56,3 +56,16 @@ Color noteBackground(Moment moment, int index, {required bool dark}) {
       noteColorByKey(moment.noteColor) ?? noteColors[index % _automaticCount];
   return color.resolve(dark: dark);
 }
+
+/// The Unsorted note (spec 021): plain grey paper with a dashed edge, so it
+/// reads as a holding place rather than a moment.
+const _unsortedPaperLight = Color(0xFFECEAE5);
+const _unsortedPaperDark = Color(0xFF302E2B);
+const _unsortedEdgeLight = Color(0xFFC9C5BD);
+const _unsortedEdgeDark = Color(0xFF57534D);
+
+Color unsortedPaper({required bool dark}) =>
+    dark ? _unsortedPaperDark : _unsortedPaperLight;
+
+Color unsortedEdge({required bool dark}) =>
+    dark ? _unsortedEdgeDark : _unsortedEdgeLight;

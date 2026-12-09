@@ -12,10 +12,11 @@ import '../diary/diary_page_screen.dart';
 import '../diary/page_model.dart';
 import '../lock/lock_flow.dart';
 import '../tag/tag_detail_screen.dart';
+import 'delete_moment.dart';
 import 'edit_moment_screen.dart';
 
 /// Red used for destructive actions (spec 016).
-const _danger = Color(0xFFE53935);
+const _danger = deleteRed;
 
 class MomentDetailScreen extends StatefulWidget {
   const MomentDetailScreen({super.key, required this.momentId});
@@ -80,9 +81,12 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
 
   void _exitSelection() => setState(() => _selection = null);
 
-  /// Deletes the selected media after confirmation (spec 016).
-  Future<void> _deleteSelected(List<MediaItem> selected) async {
+  /// Deletes the selected media after confirmation (spec 016). Deleting
+  /// every item of Unsorted deletes Unsorted too, so its screen closes
+  /// (spec 021).
+  Future<void> _deleteSelected(List<MediaItem> selected, _Data data) async {
     final n = selected.length;
+    final closes = data.moment.isUnsorted && n == data.media.length;
     if (n == 0) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -101,51 +105,29 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    final navigator = Navigator.of(context);
     await playBlackHole(
       context,
-      whileCovered: () => _repo.deleteMediaItems(selected),
+      whileCovered: () async {
+        await _repo.deleteMediaItems(selected);
+        if (closes && mounted) navigator.pop();
+      },
     );
     if (mounted) _exitSelection();
     showAppMessage('${itemCount(n)} deleted');
   }
 
-  /// Deletes the moment and its diary page but keeps its media, which then
-  /// shows up in Tags under "No moment" (spec 016).
-  Future<void> _deleteMoment(Moment moment, int mediaCount) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete moment?'),
-        content: Text(
-          [
-            '"${moment.name}" and its diary page will be deleted.',
-            if (mediaCount > 0)
-              'Its ${itemCount(mediaCount)} stay with their tags — find them '
-                  'in Tags under "No moment".',
-          ].join(' '),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          _DangerButton(onPressed: () => Navigator.pop(context, true)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+  /// Deletes the moment; its items move to Unsorted, or Unsorted is deleted
+  /// with its items (spec 021). Closes this screen while it is covered.
+  Future<void> _deleteMoment(Moment moment, int mediaCount) {
     final navigator = Navigator.of(context);
-    await playBlackHole(
+    return confirmDeleteMoment(
       context,
-      whileCovered: () async {
-        await _repo.deleteMomentKeepMedia(moment.id);
+      moment,
+      items: mediaCount,
+      whileCovered: () {
         if (mounted) navigator.pop();
       },
-    );
-    showAppMessage(
-      mediaCount > 0
-          ? 'Moment deleted · photos kept in Tags'
-          : 'Moment deleted',
     );
   }
 
@@ -214,7 +196,7 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                         disabledColor: scheme.onSurface.withValues(alpha: 0.38),
                         onPressed: selected.isEmpty
                             ? null
-                            : () => _deleteSelected(selected),
+                            : () => _deleteSelected(selected, data!),
                       ),
                     ],
                   )
@@ -225,23 +207,34 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                           tooltip: 'More',
                           onSelected: (v) => _onMenu(v, data),
                           itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Text('Edit moment'),
-                            ),
-                            data.moment.locked
-                                ? const PopupMenuItem(
-                                    value: 'unlock',
-                                    child: Text('Remove lock'),
-                                  )
-                                : const PopupMenuItem(
-                                    value: 'lock',
-                                    child: Text('Lock moment'),
-                                  ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete moment'),
-                            ),
+                            // Unsorted: Delete only (spec 021).
+                            if (data.moment.isUnsorted)
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Text(
+                                  'Delete Unsorted',
+                                  style: TextStyle(color: _danger),
+                                ),
+                              ),
+                            if (!data.moment.isUnsorted) ...[
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit moment'),
+                              ),
+                              data.moment.locked
+                                  ? const PopupMenuItem(
+                                      value: 'unlock',
+                                      child: Text('Remove lock'),
+                                    )
+                                  : const PopupMenuItem(
+                                      value: 'lock',
+                                      child: Text('Lock moment'),
+                                    ),
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete moment'),
+                              ),
+                            ],
                           ],
                         ),
                     ],
@@ -256,49 +249,65 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                data.moment.name,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
+                              Row(
+                                children: [
+                                  if (data.moment.isUnsorted) ...[
+                                    Icon(
+                                      unsortedIcon,
+                                      size: 26,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      data.moment.name,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineMedium,
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                filter.isEmpty
-                                    ? '${formatMomentDate(data.moment.dateKey)} · ${itemCount(data.media.length)}'
-                                    : '${formatMomentDate(data.moment.dateKey)} · ${shown.length} of ${itemCount(data.media.length)} · filtered',
+                                _subtitle(data, shown.length, filter.isEmpty),
                                 style: TextStyle(
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                              const SizedBox(height: 20),
-                              _DiaryCard(moment: data.moment),
-                              const SizedBox(height: 12),
-                              OutlinedButton.icon(
-                                onPressed: () => openCapture(
-                                  context,
-                                  target: CaptureTarget.existing(
-                                    momentId: data.moment.id,
-                                    label: momentLabel(
-                                      data.moment.name,
-                                      data.moment.dateKey,
+                              // Unsorted has no diary page and takes no new
+                              // media (spec 021).
+                              if (!data.moment.isUnsorted) ...[
+                                const SizedBox(height: 20),
+                                _DiaryCard(moment: data.moment),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: () => openCapture(
+                                    context,
+                                    target: CaptureTarget.existing(
+                                      momentId: data.moment.id,
+                                      label: momentLabel(
+                                        data.moment.name,
+                                        data.moment.dateKey,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: scheme.onSurface,
-                                  side: BorderSide(color: scheme.outline),
-                                  minimumSize: const Size(0, 44),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: scheme.onSurface,
+                                    side: BorderSide(color: scheme.outline),
+                                    minimumSize: const Size(0, 44),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
                                   ),
+                                  icon: const Icon(
+                                    Icons.add_a_photo_outlined,
+                                    size: 20,
+                                  ),
+                                  label: const Text('Add media'),
                                 ),
-                                icon: const Icon(
-                                  Icons.add_a_photo_outlined,
-                                  size: 20,
-                                ),
-                                label: const Text('Add media'),
-                              ),
+                              ],
                               if (data.tags.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 Wrap(
@@ -335,6 +344,20 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
       },
     );
   }
+}
+
+/// "12 Dec 2026 · 8 items", "… · 3 of 8 items · filtered"; Unsorted has no
+/// date (spec 021).
+String _subtitle(_Data data, int shown, bool unfiltered) {
+  final m = data.moment;
+  final total = itemCount(data.media.length);
+  if (m.isUnsorted) {
+    return unfiltered
+        ? '$total from deleted moments'
+        : '$shown of $total · filtered';
+  }
+  final date = formatMomentDate(m.dateKey);
+  return unfiltered ? '$date · $total' : '$date · $shown of $total · filtered';
 }
 
 class _Data {

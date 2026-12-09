@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
 import '../lock/lock_flow.dart';
+import '../moment/delete_moment.dart';
 
 /// Group by Tag: all media with one tag, grouped per source moment.
 class TagDetailScreen extends StatefulWidget {
@@ -85,8 +86,9 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
   }
 }
 
-/// Header of one moment group. Opens the moment via [openMoment] (spec 015);
-/// the "No moment" group (spec 014) has no date, chevron or tap.
+/// Header of one moment group; opens the moment via [openMoment]
+/// (spec 015). The Unsorted moment (spec 021) shows an inbox icon and
+/// "From deleted moments" instead of a date.
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader(this.moment);
 
@@ -94,20 +96,15 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(
-      moment.name,
-      style: Theme.of(context).textTheme.titleMedium,
-    );
-    if (moment.id == MomentsRepository.noMomentId) {
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-        title: title,
-      );
-    }
+    final unsorted = moment.isUnsorted;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      title: title,
-      subtitle: Text(formatMomentDate(moment.dateKey)),
+      leading: unsorted ? const Icon(unsortedIcon) : null,
+      minLeadingWidth: 20,
+      title: Text(moment.name, style: Theme.of(context).textTheme.titleMedium),
+      subtitle: Text(
+        unsorted ? 'From deleted moments' : formatMomentDate(moment.dateKey),
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => openMoment(context, moment),
     );

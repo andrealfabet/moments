@@ -29,6 +29,7 @@ class Moment {
     this.notesText,
     this.noteColor,
     this.locked = false,
+    this.isUnsorted = false,
   });
 
   final int id;
@@ -50,6 +51,10 @@ class Moment {
   /// repository.
   final bool locked;
 
+  /// The system moment that holds the items of deleted moments (spec 021):
+  /// no date, diary page, lock, rename or new media.
+  final bool isUnsorted;
+
   factory Moment.fromRow(Map<String, Object?> r) => Moment(
     id: r['id'] as int,
     name: r['name'] as String,
@@ -60,6 +65,7 @@ class Moment {
     notesText: r['notes_text'] as String?,
     noteColor: r['note_color'] as String?,
     locked: r['pin_hash'] != null,
+    isUnsorted: (r['is_unsorted'] as int? ?? 0) == 1,
   );
 }
 
@@ -97,12 +103,16 @@ class MomentSummary {
     required this.mediaCount,
     this.coverPath,
     this.coverType,
+    this.preview = const [],
   });
 
   final Moment moment;
   final int mediaCount;
   final String? coverPath;
   final MediaType? coverType;
+
+  /// Up to 4 latest items, for the Unsorted card in the grid (spec 021).
+  final List<MediaItem> preview;
 }
 
 /// Row for the "Group by Tag" list.

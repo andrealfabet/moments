@@ -77,7 +77,7 @@ flutter run            # to a connected Android phone/emulator
 | `flutter_svg` | ^2.5.1 | Renders OpenMoji SVG stickers | Pure Dart, vector rendering, works offline |
 | `share_plus` | ^13.3.1 | Share page exports via the share sheet | The most common Flutter community plugin |
 
-Dev: `flutter_test`, `flutter_lints` ^6.0.0.
+Dev: `flutter_test`, `flutter_lints` ^6.0.0, `sqflite_common_ffi` ^2.4.7 (SQLite on the test machine, spec 021).
 
 ### 3.2 Planned (next phases)
 | Package (candidate) | For | Requirement |
@@ -146,7 +146,8 @@ lib/
 | `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012), `diary.recent_stickers` (JSON list, spec 013), `backup.last_at`, `backup.last_bytes`, `backup.reminder`, `backup.snooze_until` (spec 020) |
 | `moments.notes_text` (v5) | plain text of the diary page | Kept in sync with `notes`; used by search, spec 010 |
 | `moments` (v6) | `note_color`, `pin_hash`, `pin_salt`, `lock_fails`, `lock_first_fail_at`, `lock_level`, `lock_until` | Note color (spec 014), PIN lock & lockout (spec 015) |
-| `media.moment_id` | may be `NULL` when not a draft | Media kept after its moment was deleted ("No moment", spec 014) |
+| `moments` (v7) | `is_unsorted` (0/1) | The Unsorted moment (spec 021): name `Unsorted`, `name_key` `''`, `moment_date` `0001-01-01`; at most one |
+| `media.moment_id` | `NULL` only while a draft | Since v7, items of a deleted moment move into Unsorted; the v6 → v7 upgrade moves old "No moment" items there (spec 021) |
 
 Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade` with a version number.
 

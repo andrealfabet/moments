@@ -28,6 +28,10 @@ class MomentConflict implements Exception {
 class MomentsRepository {
   MomentsRepository._();
 
+  /// A repository on an already open database, for tests.
+  @visibleForTesting
+  MomentsRepository.withDatabase(Database db) : _db = db;
+
   static final MomentsRepository instance = MomentsRepository._();
 
   final ValueNotifier<int> revision = ValueNotifier(0);
@@ -271,7 +275,9 @@ class MomentsRepository {
     final q = query.trim().toLowerCase();
     final rows = await db.query(
       'moments',
-      where: q.isEmpty ? null : 'name_key LIKE ?',
+      where: q.isEmpty
+          ? 'is_unsorted = 0'
+          : 'is_unsorted = 0 AND name_key LIKE ?',
       whereArgs: q.isEmpty ? null : ['%$q%'],
       orderBy: 'moment_date DESC, updated_at DESC',
       limit: limit,
@@ -281,8 +287,9 @@ class MomentsRepository {
 
   // ---------------------------------------------------------------- reads
 
-  /// Moments for the Home list. With [search], only moments whose name or
-  /// diary-page text contains it (case-insensitive, FR-06).
+  /// Moments for the Home list, the Unsorted moment first (spec 021). With
+  /// [search], only moments whose name or diary-page text contains it
+  /// (case-insensitive, FR-06); Unsorted has neither, so it never matches.
   Future<List<MomentSummary>> momentSummaries({String? search}) async {
     final db = await _database;
     final q = (search ?? '').trim().toLowerCase();
@@ -299,21 +306,33 @@ class MomentsRepository {
       FROM moments mo
       LEFT JOIN media c ON c.id = mo.cover_media_id
       $where
-      ORDER BY mo.moment_date DESC, mo.updated_at DESC''',
+      ORDER BY mo.is_unsorted DESC, mo.moment_date DESC, mo.updated_at DESC''',
       q.isEmpty ? null : [like, like],
     );
-    return rows
-        .map(
-          (r) => MomentSummary(
-            moment: Moment.fromRow(r),
-            mediaCount: r['media_count'] as int,
-            coverPath: r['cover_path'] as String?,
-            coverType: r['cover_type'] == null
-                ? null
-                : MediaType.fromName(r['cover_type'] as String),
-          ),
-        )
-        .toList();
+    final result = <MomentSummary>[];
+    for (final r in rows) {
+      final moment = Moment.fromRow(r);
+      result.add(
+        MomentSummary(
+          moment: moment,
+          mediaCount: r['media_count'] as int,
+          coverPath: r['cover_path'] as String?,
+          coverType: r['cover_type'] == null
+              ? null
+              : MediaType.fromName(r['cover_type'] as String),
+          preview: moment.isUnsorted
+              ? (await db.query(
+                  'media',
+                  where: 'moment_id = ?',
+                  whereArgs: [moment.id],
+                  orderBy: 'sort_order DESC, id DESC',
+                  limit: 4,
+                )).map(MediaItem.fromRow).toList()
+              : const [],
+        ),
+      );
+    }
+    return result;
   }
 
   /// Tags for the Home grid; with [search], only tags containing it.
@@ -386,38 +405,36 @@ class MomentsRepository {
     return rows.map((r) => r['name'] as String).toList();
   }
 
-  /// Pseudo moment id for media whose moment was deleted (spec 014).
-  static const noMomentId = -1;
-
-  /// All media with [tag], grouped by their moment (newest moment first).
-  /// Media of locked moments are hidden; media without a moment are grouped
-  /// under [noMomentId] ("No moment") at the end.
+  /// All media with [tag], grouped by their moment (newest moment first,
+  /// the Unsorted moment last). Media of locked moments are hidden.
   Future<List<MomentGroup>> mediaByTag(String tag) async {
     final db = await _database;
     final rows = await db.rawQuery(
       '''
       SELECT m.*, mo.id AS mo_id, mo.name AS mo_name, mo.moment_date AS mo_date,
-        mo.created_at AS mo_created, mo.cover_media_id AS mo_cover
+        mo.created_at AS mo_created, mo.cover_media_id AS mo_cover,
+        mo.is_unsorted AS mo_unsorted
       FROM media m
       JOIN media_tags mt ON mt.media_id = m.id
       JOIN tags t ON t.id = mt.tag_id
-      LEFT JOIN moments mo ON mo.id = m.moment_id
+      JOIN moments mo ON mo.id = m.moment_id
       WHERE t.name = ? AND m.is_draft = 0 AND mo.pin_hash IS NULL
-      ORDER BY mo.id IS NULL, mo.moment_date DESC, mo.id, m.sort_order, m.id''',
+      ORDER BY mo.is_unsorted, mo.moment_date DESC, mo.id, m.sort_order, m.id''',
       [tag],
     );
     final groups = <int, MomentGroup>{};
     for (final r in rows) {
-      final momentId = r['mo_id'] as int? ?? noMomentId;
+      final momentId = r['mo_id'] as int;
       final group = groups.putIfAbsent(
         momentId,
         () => MomentGroup(
           moment: Moment(
             id: momentId,
-            name: momentId == noMomentId ? 'No moment' : r['mo_name'] as String,
-            dateKey: r['mo_date'] as String? ?? '',
-            createdAt: r['mo_created'] as int? ?? 0,
+            name: r['mo_name'] as String,
+            dateKey: r['mo_date'] as String,
+            createdAt: r['mo_created'] as int,
             coverMediaId: r['mo_cover'] as int?,
+            isUnsorted: r['mo_unsorted'] == 1,
           ),
           items: [],
         ),
@@ -567,24 +584,55 @@ class MomentsRepository {
     return result;
   }
 
-  /// Deletes a moment but keeps its photos, videos, files and their tags
-  /// (spec 014): they move to "No moment" and stay visible in Tags.
-  Future<void> deleteMomentKeepMedia(int momentId) async {
+  /// Deletes a moment and its diary page but keeps its photos, videos,
+  /// files and their tags (spec 021): they move into the Unsorted moment,
+  /// which is created the first time and reused after that. A moment without
+  /// items is simply deleted. Returns the number of items moved.
+  ///
+  /// The Unsorted moment itself is deleted with [deleteMoment] instead.
+  Future<int> deleteMomentToUnsorted(int momentId) async {
     final voices = await voiceNotesOfMoment(momentId);
     final db = await _database;
-    await db.transaction((txn) async {
-      await txn.update(
-        'media',
-        {'moment_id': null},
-        where: 'moment_id = ?',
-        whereArgs: [momentId],
-      );
+    final moved = await db.transaction((txn) async {
+      final count =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COUNT(*) FROM media WHERE moment_id = ?',
+              [momentId],
+            ),
+          ) ??
+          0;
+      if (count > 0) {
+        final now = _now;
+        final unsortedId = await unsortedMomentId(txn, now);
+        final maxSort =
+            Sqflite.firstIntValue(
+              await txn.rawQuery(
+                'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+                [unsortedId],
+              ),
+            ) ??
+            -1;
+        await txn.rawUpdate(
+          'UPDATE media SET moment_id = ?, sort_order = sort_order + ? '
+          'WHERE moment_id = ?',
+          [unsortedId, maxSort + 1, momentId],
+        );
+        await txn.update(
+          'moments',
+          {'updated_at': now},
+          where: 'id = ?',
+          whereArgs: [unsortedId],
+        );
+      }
       await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
+      return count;
     });
     for (final v in voices) {
       await _deleteFile(v.path);
     }
     _changed();
+    return moved;
   }
 
   /// Deletes several media items at once (spec 016).
@@ -889,6 +937,7 @@ class MomentsRepository {
           [item.momentId, item.momentId, item.id],
         );
       }
+      await dropEmptyUnsorted(txn);
       await txn.rawDelete(
         'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
       );
@@ -897,6 +946,9 @@ class MomentsRepository {
     if (notify) _changed();
   }
 
+  /// Deletes a moment with its items, diary page and voice notes; tags no
+  /// other item uses go too. Used for the Unsorted moment (spec 021) and the
+  /// automatic deletion after too many wrong PINs (spec 015).
   Future<void> deleteMoment(int momentId) async {
     final items = await mediaOfMoment(momentId);
     final voices = await voiceNotesOfMoment(momentId);
@@ -1160,6 +1212,7 @@ class MomentsRepository {
             'lock_first_fail_at': m['lock_first_fail_at'],
             'lock_level': m['lock_level'] ?? 0,
             'lock_until': m['lock_until'],
+            'is_unsorted': m['is_unsorted'] ?? 0,
             'created_at': m['created_at'] ?? _now,
             'updated_at': m['updated_at'] ?? _now,
           });
@@ -1182,7 +1235,12 @@ class MomentsRepository {
           mediaMap[id] = same;
         } else {
           final srcMoment = m['moment_id'] as int?;
-          final momentId = srcMoment == null ? null : momentMap[srcMoment];
+          var momentId = srcMoment == null ? null : momentMap[srcMoment];
+          if (momentId == null && (m['is_draft'] ?? 0) == 0) {
+            // Kept from a deleted moment in a backup made before v7.
+            momentId = await unsortedMomentId(txn, _now);
+            joined.add(momentId);
+          }
           var sort = (m['sort_order'] as int?) ?? 0;
           if (momentId != null && joined.contains(momentId)) {
             sort += sortOffset[momentId] ??=

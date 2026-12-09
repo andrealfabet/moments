@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v2.3 — under discussion |
+| Status | Draft v2.4 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-09 |
 | Owner | (fill in the product owner's name) |
@@ -66,7 +66,7 @@ Moment (name + date)             Tag (lowercase, unique)
 | Entity | Main attributes | Rules |
 |---|---|---|
 | **Moment** | id, name, moment date, notes (rich text document, stored as JSON), cover media, created_at, updated_at | Unique identity = **name + date**. Same name with a different date = a different moment. Moment date defaults to `created_at` and can be changed by the user. Moments are **open-ended**: not limited to a time range, media can be added at any time. |
-| **Media** | id, moment_id, type (photo/video/file), local path, capture time, caption (optional) | A media item belongs to **one** moment. It **must** have a moment. |
+| **Media** | id, moment_id, type (photo/video/file), local path, capture time, caption (optional) | A media item belongs to **one** moment. It **must** have a moment. Items of a deleted moment move to the system moment **Unsorted** (FR-07). |
 | **Tag** | id, name | Always **lowercase**, trimmed, spaces replaced with `-` (dash). Tag names are unique. Every media item **must** have at least 1 tag. |
 | **MediaTag** | media_id, tag_id | One media item can have many tags; one tag can be used by many media items. |
 | **NotePage** | Stored as JSON in the `moments.notes` column (not a separate table): mode, template_id, elements | **One per moment.** Each element: type, x, y, width, height, rotation, layer order (z), data (text / media_id / sticker_id / stroke / audio). |
@@ -222,7 +222,11 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - Implemented (spec 010): search screen from the Home header; case-insensitive "contains" match on moment names and diary-page text (snippet with highlighted match) and on tags.
 
 ### FR-07 — Delete
-- Delete media or moments together with their files.
+- Delete media together with their files.
+- Deleting a moment deletes its diary page; its items (with their tags) move into one system moment, **Unsorted** — created the first time, reused after that. A moment without items is simply deleted (spec 021).
+- **Unsorted** is always first on Home (grey paper, dashed edge, no date) and last in Tags. It has no diary page, lock, rename or Add media, and is never a capture target. It disappears when it is empty.
+- Deleting **Unsorted** deletes its items and files, and the tags that no other item uses.
+- Exception: the automatic deletion after too many wrong PINs (FR lock, spec 015) deletes the moment with its items.
 - *(Proposal)* "Recently Deleted" / temporary trash.
 
 ### FR-08 — Local Storage
@@ -528,6 +532,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-09 | Google Sign-In backup postponed; offline encrypted backup file first | Feedback F-27: survive uninstall/reinstall without internet or OAuth setup |
 | 2026-12-09 | Backup password always required; Merge or Replace on restore; reminder after 14 days; Android Auto Backup off | Feedback F-27: backups contain locked moments' photos; Auto Backup stops at 25 MB |
 | 2026-12-09 | Release builds signed with one fixed key | A new APK must install over the old one without losing data (spec 019) |
+| 2026-12-09 | Deleted moments' items move into one "Unsorted" moment (first on Home); deleting Unsorted deletes the items and only unused tags; replaces "No moment" in Tags | Feedback F-28: items stay findable on Home, real deletion is one explicit step |
 
 ---
 
@@ -558,3 +563,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2.1 | 2026-12-08 | Capture button: OpenMoji camera (F-25) |
 | 2.2 | 2026-12-09 | FR-01: capture with the phone's camera app, in-app camera removed (F-26, spec 018) |
 | 2.3 | 2026-12-09 | FR-09a offline backup & restore (F-27, spec 020); release signing (spec 019); Open Questions 6, 7, 9 |
+| 2.4 | 2026-12-09 | FR-07: Unsorted moment for deleted moments' items (F-28, spec 021) |

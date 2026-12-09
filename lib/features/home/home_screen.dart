@@ -7,13 +7,14 @@ import '../../data/backup/backup_service.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
-import '../../widgets/black_hole.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/capture_button.dart';
+import '../../widgets/dashed_border.dart';
 import '../../widgets/media_thumb.dart';
 import '../backup/backup_screens.dart';
 import '../capture/capture_flow.dart';
 import '../lock/lock_flow.dart';
+import '../moment/delete_moment.dart';
 import '../moment/new_moment_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
@@ -519,57 +520,11 @@ class _MomentListState extends State<_MomentList> {
     super.dispose();
   }
 
-  /// Confirms, then deletes the moment but keeps its media (spec 014).
-  /// Returns `true` when deleted.
-  Future<bool> _delete(MomentSummary summary) async {
-    final m = summary.moment;
-    final n = summary.mediaCount;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete moment?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('"${m.name}" and its diary page will be deleted.'),
-            if (n > 0) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Its ${itemCount(n)} stay with their tags — find them in '
-                'Tags under "No moment".',
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: _deleteRed,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(0, 40),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return false;
-    await playBlackHole(
-      context,
-      whileCovered: () =>
-          MomentsRepository.instance.deleteMomentKeepMedia(m.id),
-    );
-    showAppMessage(
-      n > 0 ? 'Moment deleted · photos kept in Tags' : 'Moment deleted',
-    );
-    return true;
-  }
+  /// Confirms, then deletes the moment; its items move to Unsorted, or the
+  /// Unsorted moment is deleted with its items (spec 021). Returns `true`
+  /// when deleted.
+  Future<bool> _delete(MomentSummary summary) =>
+      confirmDeleteMoment(context, summary.moment, items: summary.mediaCount);
 
   @override
   Widget build(BuildContext context) {
@@ -613,8 +568,12 @@ class _MomentListState extends State<_MomentList> {
 }
 
 /// "`date` · 3 items", or "`date` · Locked" without the count (spec 014).
+/// The Unsorted moment has no date (spec 021).
 String _momentSubtitle(MomentSummary summary) {
   final m = summary.moment;
+  if (m.isUnsorted) {
+    return '${itemCount(summary.mediaCount)} · from deleted moments';
+  }
   final detail = m.locked ? 'Locked' : itemCount(summary.mediaCount);
   return '${formatMomentDate(m.dateKey)} · $detail';
 }
@@ -629,6 +588,7 @@ class _MomentTile extends StatelessWidget {
     final m = summary.moment;
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurfaceVariant;
+    if (m.isUnsorted) return _UnsortedTile(summary: summary);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => openMoment(context, m),
@@ -676,6 +636,86 @@ class _MomentTile extends StatelessWidget {
   }
 }
 
+/// The Unsorted moment in the grid (spec 021): a dashed grey card with a
+/// mosaic of its latest 4 items instead of one cover.
+class _UnsortedTile extends StatelessWidget {
+  const _UnsortedTile({required this.summary});
+
+  final MomentSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(12);
+    final preview = summary.preview;
+    Widget cell(int i) => i < preview.length
+        ? MediaThumb(path: preview[i].path, type: preview[i].type, radius: 3)
+        : const SizedBox.shrink();
+    return InkWell(
+      borderRadius: radius,
+      onTap: () => openMoment(context, summary.moment),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: DashedBorder(
+              color: unsortedEdge(dark: dark),
+              radius: radius,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: unsortedPaper(dark: dark),
+                  borderRadius: radius,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    children: [
+                      for (final row in const [0, 2]) ...[
+                        if (row > 0) const SizedBox(height: 6),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: cell(row)),
+                              const SizedBox(width: 6),
+                              Expanded(child: cell(row + 1)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(unsortedIcon, size: 18, color: muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  summary.moment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            itemCount(summary.mediaCount),
+            maxLines: 1,
+            style: TextStyle(color: muted, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Sticky-note corners: small, with a rounder bottom-right "curl".
 const _noteRadius = BorderRadius.only(
   topLeft: Radius.circular(3),
@@ -684,7 +724,6 @@ const _noteRadius = BorderRadius.only(
   bottomRight: Radius.circular(14),
 );
 
-const _deleteRed = Color(0xFFE53935);
 const _lockGray = Color(0xFF4A4743);
 
 /// A soft pastel paper note (colors in note_colors.dart). Swipe left or right
@@ -714,8 +753,11 @@ class _MomentNote extends StatefulWidget {
 class _MomentNoteState extends State<_MomentNote>
     with SingleTickerProviderStateMixin {
   static const _actionWidth = 75.0;
-  static const _openExtent = 2 * _actionWidth;
   static const _snapThreshold = 60.0;
+
+  /// Unsorted shows Delete only: no Lock (spec 021).
+  double get _openExtent =>
+      widget.summary.moment.isUnsorted ? _actionWidth : 2 * _actionWidth;
 
   /// Horizontal offset of the note; negative = slid left.
   late final _offset = AnimationController.unbounded(vsync: this);
@@ -800,6 +842,8 @@ class _MomentNoteState extends State<_MomentNote>
       return;
     }
     widget.openNote.value = null;
+    // Unsorted keeps its grey paper (spec 021).
+    if (widget.summary.moment.isUnsorted) return;
     showNoteColorSheet(context, widget.summary.moment);
   }
 
@@ -818,67 +862,119 @@ class _MomentNoteState extends State<_MomentNote>
     if (!deleted && mounted) _close();
   }
 
+  /// The Unsorted note (spec 021): grey paper, dashed edge, inbox icon, no
+  /// date and no shadow.
+  Widget _unsortedNote(BuildContext context, bool dark) {
+    final scheme = Theme.of(context).colorScheme;
+    return DashedBorder(
+      color: unsortedEdge(dark: dark),
+      radius: _noteRadius,
+      child: Material(
+        color: unsortedPaper(dark: dark),
+        borderRadius: _noteRadius,
+        child: InkWell(
+          onTap: _onTap,
+          onLongPress: _onLongPress,
+          borderRadius: _noteRadius,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Row(
+              children: [
+                Icon(unsortedIcon, size: 20, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.summary.moment.name,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: scheme.onSurface),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _momentSubtitle(widget.summary),
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.summary.moment;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final muted = noteMuted(dark: dark);
-    final note = Material(
-      color: noteBackground(m, widget.index, dark: dark),
-      elevation: 1,
-      shadowColor: const Color(0x33000000),
-      borderRadius: _noteRadius,
-      child: InkWell(
-        onTap: _onTap,
-        onLongPress: _onLongPress,
-        borderRadius: _noteRadius,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: noteInk,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final note = m.isUnsorted
+        ? _unsortedNote(context, dark)
+        : Material(
+            color: noteBackground(m, widget.index, dark: dark),
+            elevation: 1,
+            shadowColor: const Color(0x33000000),
+            borderRadius: _noteRadius,
+            child: InkWell(
+              onTap: _onTap,
+              onLongPress: _onLongPress,
+              borderRadius: _noteRadius,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(
                   children: [
-                    Text(
-                      m.name,
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(color: noteInk),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: noteInk,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _momentSubtitle(widget.summary),
-                      style: TextStyle(color: muted, fontSize: 13),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.name,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: noteInk),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _momentSubtitle(widget.summary),
+                            style: TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
+                    if (m.locked) ...[
+                      const SizedBox(width: 12),
+                      const Icon(Icons.lock_outline, color: noteInk, size: 20),
+                    ],
                   ],
                 ),
               ),
-              if (m.locked) ...[
-                const SizedBox(width: 12),
-                const Icon(Icons.lock_outline, color: noteInk, size: 20),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-    final lock = _SwipeAction(
-      color: _lockGray,
-      icon: m.locked ? Icons.lock_open : Icons.lock_outline,
-      label: m.locked ? 'Unlock' : 'Lock',
-      onTap: _toggleLock,
-    );
+            ),
+          );
+    final lock = m.isUnsorted
+        ? null
+        : _SwipeAction(
+            color: _lockGray,
+            icon: m.locked ? Icons.lock_open : Icons.lock_outline,
+            label: m.locked ? 'Unlock' : 'Lock',
+            onTap: _toggleLock,
+          );
     final delete = _SwipeAction(
-      color: _deleteRed,
+      color: deleteRed,
       icon: Icons.delete_outline,
       label: 'Delete',
       onTap: _delete,
@@ -907,7 +1003,11 @@ class _MomentNoteState extends State<_MomentNote>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: slidLeft ? [lock, delete] : [delete, lock],
+                        children: [
+                          if (slidLeft && lock != null) lock,
+                          delete,
+                          if (!slidLeft && lock != null) lock,
+                        ],
                       ),
                     ),
                   ),

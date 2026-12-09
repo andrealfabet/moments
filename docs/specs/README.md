@@ -25,6 +25,7 @@ One document per work task. Numbered sequentially.
 | [018](018-phone-camera-capture.md) | Capture with the phone's camera app (in-app camera removed) | Done (build & tests via CI) |
 | [019](019-release-signing.md) | Release signing key (updates keep the data) | Done (active once secrets are set) |
 | [020](020-offline-backup-restore.md) | Offline backup & restore (encrypted file), Settings, reminder | Done (build & tests via CI) |
+| [021](021-unsorted-moment.md) | Unsorted moment: deleted moments' items, delete with unused tags | Done (build & tests via CI) |
 
 ## Template
 ```markdown

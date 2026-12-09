@@ -12,6 +12,8 @@
 - **Centered bullet** on sticky notes.
 - **Note color**: long-press a note → sheet "Note color" with 8 paper colors (Yellow, Pink, Blue, Green, Lilac, Peach, Mint, Paper) and **Reset to automatic** (cycling yellow → pink → blue → green). Dark mode uses dimmed paper versions; text and bullet stay ink.
 - **Swipe a note left or right** → **Lock** (or **Unlock**) and **Delete** buttons on the revealed side; snaps open past 60 px; one note open at a time; tap to close.
+> Superseded by [spec 021](021-unsorted-moment.md): a deleted moment's items now move into the **Unsorted** moment on Home instead of a "No moment" group in Tags (feedback F-28).
+
 - **Delete moment** (swipe, or the moment detail menu): confirmation "Delete moment?"; only the moment and its diary page are deleted — its photos, videos, files and tags **stay** and appear in **Tags** under **"No moment"**. Plays the black-hole animation (spec 017), then "Moment deleted · photos kept in Tags".
 - **Locked moments** (spec 015): note shows a lock icon and "<date> · Locked"; grid tile hides the cover behind a lock placeholder.
 - **Capture button**: the OpenMoji **camera** emoji (U+1F4F7) on a 72 px paper circle (#FCFBF8) with a soft shadow; same in light and dark theme. (Replaced the option C ring after feedback F-25.)
