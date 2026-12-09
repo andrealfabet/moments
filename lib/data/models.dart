@@ -160,11 +160,19 @@ class Asset {
     this.displayName,
     this.path = '',
     this.missing = false,
+    this.tagCount = 0,
+    this.size,
   });
 
   final int id;
   final MediaType type;
   final int takenAt;
+
+  /// How many tags it has (filled by the gallery queries).
+  final int tagCount;
+
+  /// File size in bytes, when known.
+  final int? size;
 
   /// MediaStore id of a gallery item.
   final int? storeId;
@@ -184,16 +192,94 @@ class Asset {
     displayName: r['display_name'] as String?,
     path: r['path'] as String? ?? '',
     missing: r['missing_since'] != null,
+    tagCount: r['tag_count'] as int? ?? 0,
+    size: r['size'] as int?,
+  );
+
+  /// The asset as an item the media viewer can show. It is not a moment item:
+  /// its id is the negative asset id and it has no moment (spec 022).
+  MediaItem toMediaItem() => MediaItem(
+    id: -id,
+    assetId: id,
+    type: type,
+    path: path,
+    capturedAt: takenAt,
+    originalName: displayName,
+    storeId: storeId,
+    missing: missing,
   );
 }
 
 /// A folder of the phone's gallery (e.g. "Camera", "WhatsApp Images").
 class GalleryAlbum {
-  const GalleryAlbum({required this.name, required this.count, this.cover});
+  const GalleryAlbum({
+    required this.name,
+    required this.count,
+    this.covers = const [],
+  });
 
   final String name;
   final int count;
-  final Asset? cover;
+
+  /// Up to 4 latest items.
+  final List<Asset> covers;
+
+  Asset? get cover => covers.isEmpty ? null : covers.first;
+}
+
+/// A tag shown as an album in Gallery › Tags (spec 022).
+class TagAlbum {
+  const TagAlbum({
+    required this.name,
+    required this.count,
+    this.covers = const [],
+  });
+
+  final String name;
+  final int count;
+
+  /// Up to 4 latest items.
+  final List<Asset> covers;
+}
+
+class GalleryCounts {
+  const GalleryCounts({
+    required this.total,
+    required this.tagged,
+    required this.untagged,
+  });
+
+  final int total;
+  final int tagged;
+  final int untagged;
+}
+
+/// The moments a photo is in: the unlocked ones by name, the locked ones
+/// only counted (their names stay hidden).
+class AssetMoments {
+  const AssetMoments({this.moments = const [], this.lockedCount = 0});
+
+  final List<Moment> moments;
+  final int lockedCount;
+}
+
+/// How the Gallery tab groups its items (spec 022).
+enum GalleryGroup {
+  days,
+  months,
+  tags,
+  albums;
+
+  static GalleryGroup fromName(String? name) =>
+      values.firstWhere((g) => g.name == name, orElse: () => days);
+}
+
+enum GalleryOrder {
+  newest,
+  oldest;
+
+  static GalleryOrder fromName(String? name) =>
+      values.firstWhere((o) => o.name == name, orElse: () => newest);
 }
 
 /// Media of one moment inside a tag view. [moment] is `null` for the last
@@ -258,4 +344,66 @@ class VoiceNote {
         (v as num).toDouble(),
     ],
   );
+}
+
+/// What one word of a Gallery search stands for (spec 022).
+enum SearchKind {
+  tag,
+  moment,
+  album,
+  month,
+  year,
+  untagged,
+  video;
+
+  static SearchKind? fromName(String? name) {
+    for (final k in values) {
+      if (k.name == name) return k;
+    }
+    return null;
+  }
+}
+
+/// One recognized word of a Gallery search, shown as a chip. Every token
+/// narrows the result (AND).
+class SearchToken {
+  const SearchToken(this.kind, this.value, this.label);
+
+  final SearchKind kind;
+
+  /// Tag name, moment id, album name, month `1`–`12`, year `2026`; empty for
+  /// untagged / video.
+  final String value;
+
+  /// Text on the chip.
+  final String label;
+
+  Map<String, String> toJson() => {'k': kind.name, 'v': value, 'l': label};
+
+  static SearchToken? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final kind = SearchKind.fromName(json['k'] as String?);
+    if (kind == null) return null;
+    return SearchToken(
+      kind,
+      json['v'] as String? ?? '',
+      json['l'] as String? ?? '',
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchToken && other.kind == kind && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(kind, value);
+}
+
+/// A token offered while typing or under "Narrow down", with the number of
+/// items the search would show with it.
+class SearchSuggestion {
+  const SearchSuggestion(this.token, this.count);
+
+  final SearchToken token;
+  final int count;
 }

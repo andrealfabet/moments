@@ -1077,7 +1077,6 @@ class MomentsRepository {
   Future<void> upsertGalleryAssets(List<GalleryRow> rows) async {
     if (rows.isEmpty) return;
     final db = await _database;
-    var revived = false;
     await db.transaction((txn) async {
       final batch = txn.batch();
       final now = _now;
@@ -1122,14 +1121,10 @@ class MomentsRepository {
           ],
         );
       }
-      final ids = rows.map((r) => r.id).join(',');
-      revived = (await txn.rawQuery(
-        'SELECT 1 FROM assets WHERE store_id IN ($ids) '
-        'AND missing_since IS NOT NULL LIMIT 1',
-      )).isNotEmpty;
       await batch.commit(noResult: true);
     });
-    if (revived) _changed();
+    // New or changed photos: open Gallery views reload.
+    _changed();
   }
 
   /// Handles photos/videos deleted from the phone's gallery (spec 022): every
@@ -1201,55 +1196,328 @@ class MomentsRepository {
     return result;
   }
 
-  /// Albums of the phone's gallery, biggest first, each with its latest item
-  /// as cover (spec 022).
+  static const _tagCount =
+      '(SELECT COUNT(*) FROM asset_tags t WHERE t.asset_id = a.id) AS tag_count';
+
+  /// Albums of the phone's gallery, biggest first, each with its 4 latest
+  /// items as covers (spec 022).
   Future<List<GalleryAlbum>> galleryAlbums() async {
     final db = await _database;
-    final rows = await db.rawQuery('''
-      SELECT a.album AS name, COUNT(*) AS count, MAX(a.taken_at) AS latest
+    final rows = await db.rawQuery("""
+      SELECT a.album AS name, COUNT(*) AS count
       FROM assets a
       WHERE a.source = 'gallery' AND a.missing_since IS NULL
         AND a.album IS NOT NULL
-      GROUP BY a.album ORDER BY count DESC, a.album''');
-    final albums = <GalleryAlbum>[];
-    for (final r in rows) {
-      final cover = await db.query(
-        'assets',
-        where: "source = 'gallery' AND missing_since IS NULL AND album = ?",
-        whereArgs: [r['name']],
-        orderBy: 'taken_at DESC, id DESC',
-        limit: 1,
-      );
-      albums.add(
+      GROUP BY a.album ORDER BY count DESC, a.album""");
+    return [
+      for (final r in rows)
         GalleryAlbum(
           name: r['name'] as String,
           count: r['count'] as int,
-          cover: cover.isEmpty ? null : Asset.fromRow(cover.first),
+          covers: await galleryAssets(album: r['name'] as String, limit: 4),
+        ),
+    ];
+  }
+
+  /// Photos and videos of the phone's gallery (not missing) with their tag
+  /// count; filtered by [album], [tag] or [untaggedOnly].
+  Future<List<Asset>> galleryAssets({
+    String? album,
+    String? tag,
+    bool untaggedOnly = false,
+    GalleryOrder order = GalleryOrder.newest,
+    int offset = 0,
+    int limit = 200,
+  }) async {
+    final db = await _database;
+    final where = ["a.source = 'gallery'", 'a.missing_since IS NULL'];
+    final args = <Object?>[];
+    if (album != null) {
+      where.add('a.album = ?');
+      args.add(album);
+    }
+    if (tag != null) {
+      where.add(
+        'EXISTS (SELECT 1 FROM asset_tags t JOIN tags g ON g.id = t.tag_id '
+        'WHERE t.asset_id = a.id AND g.name = ?)',
+      );
+      args.add(tag);
+    }
+    if (untaggedOnly) {
+      where.add(
+        'NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id)',
+      );
+    }
+    final dir = order == GalleryOrder.newest ? 'DESC' : 'ASC';
+    final rows = await db.rawQuery(
+      'SELECT a.*, $_tagCount FROM assets a WHERE ${where.join(' AND ')} '
+      'ORDER BY a.taken_at $dir, a.id $dir LIMIT ? OFFSET ?',
+      [...args, limit, offset],
+    );
+    return rows.map(Asset.fromRow).toList();
+  }
+
+  Future<GalleryCounts> galleryCounts() async {
+    final db = await _database;
+    final r = (await db.rawQuery("""
+      SELECT COUNT(*) AS total,
+        SUM(EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id))
+          AS tagged
+      FROM assets a
+      WHERE a.source = 'gallery' AND a.missing_since IS NULL""")).first;
+    final total = r['total'] as int? ?? 0;
+    final tagged = r['tagged'] as int? ?? 0;
+    return GalleryCounts(
+      total: total,
+      tagged: tagged,
+      untagged: total - tagged,
+    );
+  }
+
+  /// Every tag as an album: its number of photos and the 4 latest as
+  /// covers, most items first (spec 022).
+  Future<List<TagAlbum>> tagAlbums() async {
+    final db = await _database;
+    final rows = await db.rawQuery("""
+      SELECT g.id, g.name, COUNT(*) AS count FROM tags g
+      JOIN asset_tags t ON t.tag_id = g.id
+      JOIN assets a ON a.id = t.asset_id AND a.missing_since IS NULL
+      GROUP BY g.id ORDER BY count DESC, g.name""");
+    final albums = <TagAlbum>[];
+    for (final r in rows) {
+      final covers = await db.rawQuery(
+        """
+        SELECT a.*, $_tagCount FROM assets a
+        JOIN asset_tags t ON t.asset_id = a.id
+        WHERE t.tag_id = ? AND a.missing_since IS NULL
+        ORDER BY a.taken_at DESC, a.id DESC LIMIT 4""",
+        [r['id']],
+      );
+      albums.add(
+        TagAlbum(
+          name: r['name'] as String,
+          count: r['count'] as int,
+          covers: covers.map(Asset.fromRow).toList(),
         ),
       );
     }
     return albums;
   }
 
-  /// Photos and videos of the phone's gallery (not missing), newest first;
-  /// with [album], only that album.
-  Future<List<Asset>> galleryAssets({
-    String? album,
-    int offset = 0,
-    int limit = 200,
-  }) async {
+  /// Names of the unlocked moments on each of these days (`yyyy-MM-dd`), for
+  /// the Gallery day headers.
+  Future<Map<String, List<String>>> momentNamesOnDays(
+    Set<String> dateKeys,
+  ) async {
+    if (dateKeys.isEmpty) return const {};
     final db = await _database;
     final rows = await db.query(
-      'assets',
+      'moments',
+      columns: ['name', 'moment_date'],
       where:
-          "source = 'gallery' AND missing_since IS NULL"
-          '${album == null ? '' : ' AND album = ?'}',
-      whereArgs: album == null ? null : [album],
-      orderBy: 'taken_at DESC, id DESC',
-      limit: limit,
-      offset: offset,
+          'pin_hash IS NULL AND moment_date IN '
+          '(${List.filled(dateKeys.length, '?').join(',')})',
+      whereArgs: dateKeys.toList(),
+      orderBy: 'created_at',
     );
-    return rows.map(Asset.fromRow).toList();
+    final map = <String, List<String>>{};
+    for (final r in rows) {
+      map
+          .putIfAbsent(r['moment_date'] as String, () => [])
+          .add(r['name'] as String);
+    }
+    return map;
+  }
+
+  /// For the "Tag many" sheet: each tag on these assets with how many of
+  /// them have it.
+  Future<Map<String, int>> tagCountsOf(List<int> assetIds) async {
+    if (assetIds.isEmpty) return const {};
+    final db = await _database;
+    final rows = await db.rawQuery(
+      'SELECT g.name, COUNT(*) AS n FROM asset_tags t '
+      'JOIN tags g ON g.id = t.tag_id '
+      'WHERE t.asset_id IN (${assetIds.join(',')}) '
+      'GROUP BY g.id ORDER BY n DESC, g.name',
+    );
+    return {for (final r in rows) r['name'] as String: r['n'] as int};
+  }
+
+  Future<int> _tagId(DatabaseExecutor txn, String tag) async {
+    await txn.insert('tags', {
+      'name': tag,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    return (await txn.query(
+          'tags',
+          columns: ['id'],
+          where: 'name = ?',
+          whereArgs: [tag],
+        )).first['id']
+        as int;
+  }
+
+  /// Puts [tag] on every asset (spec 022: tags belong to the photo).
+  Future<void> addTagToAssets(String tag, List<int> assetIds) async {
+    final clean = normalizeTag(tag);
+    if (clean.isEmpty || assetIds.isEmpty) return;
+    final db = await _database;
+    await db.transaction((txn) async {
+      final tagId = await _tagId(txn, clean);
+      for (final id in assetIds) {
+        await txn.insert('asset_tags', {
+          'asset_id': id,
+          'tag_id': tagId,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+    _changed();
+  }
+
+  /// Takes [tag] off every asset; the tag goes when nothing uses it.
+  Future<void> removeTagFromAssets(String tag, List<int> assetIds) async {
+    tag = normalizeTag(tag);
+    if (tag.isEmpty || assetIds.isEmpty) return;
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.rawDelete(
+        'DELETE FROM asset_tags WHERE asset_id IN (${assetIds.join(',')}) '
+        'AND tag_id IN (SELECT id FROM tags WHERE name = ?)',
+        [tag],
+      );
+      await _deleteUnusedTags(txn);
+    });
+    _changed();
+  }
+
+  Future<List<String>> tagsOfAsset(int assetId) async {
+    final db = await _database;
+    final rows = await db.rawQuery(
+      'SELECT g.name FROM tags g JOIN asset_tags t ON t.tag_id = g.id '
+      'WHERE t.asset_id = ? ORDER BY g.name',
+      [assetId],
+    );
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  /// Replaces the tags of a photo; an empty list is allowed (spec 022).
+  Future<void> setAssetTags(int assetId, List<String> tags) async {
+    final clean = tags.map(normalizeTag).where((t) => t.isNotEmpty).toSet();
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'asset_tags',
+        where: 'asset_id = ?',
+        whereArgs: [assetId],
+      );
+      for (final tag in clean) {
+        await txn.insert('asset_tags', {
+          'asset_id': assetId,
+          'tag_id': await _tagId(txn, tag),
+        });
+      }
+      await _deleteUnusedTags(txn);
+    });
+    _changed();
+  }
+
+  Future<List<String>> recentTags({int limit = 8}) =>
+      suggestTags('', limit: limit);
+
+  Future<Asset?> asset(int id) async {
+    final db = await _database;
+    final rows = await db.rawQuery(
+      'SELECT a.*, $_tagCount FROM assets a WHERE a.id = ?',
+      [id],
+    );
+    return rows.isEmpty ? null : Asset.fromRow(rows.first);
+  }
+
+  /// The moments a photo is in; locked ones are only counted.
+  Future<AssetMoments> momentsOfAsset(int assetId) async {
+    final db = await _database;
+    final rows = await db.rawQuery(
+      'SELECT mo.* FROM moments mo JOIN media m ON m.moment_id = mo.id '
+      'WHERE m.asset_id = ? AND m.is_draft = 0 '
+      'ORDER BY mo.moment_date DESC, mo.id DESC',
+      [assetId],
+    );
+    final moments = rows.map(Moment.fromRow).toList();
+    return AssetMoments(
+      moments: [
+        for (final m in moments)
+          if (!m.locked) m,
+      ],
+      lockedCount: moments.where((m) => m.locked).length,
+    );
+  }
+
+  /// Adds photos to a moment (those already in it are skipped); they keep
+  /// their tags. Returns how many were added.
+  Future<int> addAssetsToMoment(int momentId, List<int> assetIds) async {
+    final db = await _database;
+    final added = await db.transaction((txn) async {
+      final have = {
+        for (final r in await txn.query(
+          'media',
+          columns: ['asset_id'],
+          where: 'moment_id = ?',
+          whereArgs: [momentId],
+        ))
+          r['asset_id'] as int,
+      };
+      var sort =
+          (Sqflite.firstIntValue(
+                await txn.rawQuery(
+                  'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+                  [momentId],
+                ),
+              ) ??
+              -1) +
+          1;
+      final now = _now;
+      var added = 0;
+      for (final id in assetIds) {
+        if (!have.add(id)) continue;
+        await txn.insert('media', {
+          'moment_id': momentId,
+          'asset_id': id,
+          'sort_order': sort++,
+          'created_at': now,
+        });
+        added++;
+      }
+      if (added > 0) {
+        await txn.update(
+          'moments',
+          {'updated_at': now},
+          where: 'id = ?',
+          whereArgs: [momentId],
+        );
+        await _fixCover(txn, momentId);
+      }
+      return added;
+    });
+    if (added > 0) _changed();
+    return added;
+  }
+
+  /// The moment with this name + date; created when there is none.
+  Future<int> createMoment(String name, DateTime date) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Moment name is required');
+    final found = await findMoment(clean, date);
+    if (found != null) return found.id;
+    final db = await _database;
+    final now = _now;
+    final id = await db.insert('moments', {
+      'name': clean,
+      'name_key': clean.toLowerCase(),
+      'moment_date': toDateKey(date),
+      'created_at': now,
+      'updated_at': now,
+    });
+    _changed();
+    return id;
   }
 
   /// Adds the given assets to the capture draft (those already in it are
@@ -1446,6 +1714,266 @@ class MomentsRepository {
       }
     });
     _changed();
+  }
+
+  // --------------------------------------------------------------- search
+
+  static const _monthNames = [
+    'january',
+    'february',
+    'march',
+    'april',
+    'may',
+    'june',
+    'july',
+    'august',
+    'september',
+    'october',
+    'november',
+    'december',
+  ];
+  static const recentSearchesKey = 'gallery.recent_searches';
+  static const _localTime = "a.taken_at / 1000, 'unixepoch', 'localtime'";
+
+  /// SQL condition + arguments for one search token on asset `a`.
+  (String, List<Object?>) _tokenWhere(SearchToken t) => switch (t.kind) {
+    SearchKind.tag => (
+      'EXISTS (SELECT 1 FROM asset_tags st JOIN tags sg ON sg.id = st.tag_id '
+          'WHERE st.asset_id = a.id AND sg.name = ?)',
+      [t.value],
+    ),
+    SearchKind.moment => (
+      'EXISTS (SELECT 1 FROM media sm JOIN moments smo ON smo.id = sm.moment_id '
+          'WHERE sm.asset_id = a.id AND sm.is_draft = 0 AND smo.id = ? '
+          'AND smo.pin_hash IS NULL)',
+      [int.tryParse(t.value) ?? -1],
+    ),
+    SearchKind.album => ('a.album = ?', [t.value]),
+    SearchKind.year => ("strftime('%Y', $_localTime) = ?", [t.value]),
+    SearchKind.month => (
+      "CAST(strftime('%m', $_localTime) AS INTEGER) = ?",
+      [int.tryParse(t.value) ?? 0],
+    ),
+    SearchKind.untagged => (
+      'NOT EXISTS (SELECT 1 FROM asset_tags st WHERE st.asset_id = a.id)',
+      const [],
+    ),
+    SearchKind.video => ("a.type = 'video'", const []),
+  };
+
+  (String, List<Object?>) _searchWhere(List<SearchToken> tokens) {
+    final parts = ["a.source = 'gallery'", 'a.missing_since IS NULL'];
+    final args = <Object?>[];
+    for (final t in tokens) {
+      final (sql, a) = _tokenWhere(t);
+      parts.add(sql);
+      args.addAll(a);
+    }
+    return (parts.join(' AND '), args);
+  }
+
+  /// Gallery items matching every token (spec 022: each word narrows).
+  Future<List<Asset>> searchAssets(
+    List<SearchToken> tokens, {
+    GalleryOrder order = GalleryOrder.newest,
+    int offset = 0,
+    int limit = 200,
+  }) async {
+    final db = await _database;
+    final (where, args) = _searchWhere(tokens);
+    final dir = order == GalleryOrder.newest ? 'DESC' : 'ASC';
+    final rows = await db.rawQuery(
+      'SELECT a.*, $_tagCount FROM assets a WHERE $where '
+      'ORDER BY a.taken_at $dir, a.id $dir LIMIT ? OFFSET ?',
+      [...args, limit, offset],
+    );
+    return rows.map(Asset.fromRow).toList();
+  }
+
+  Future<int> searchCount(List<SearchToken> tokens) async {
+    final db = await _database;
+    final (where, args) = _searchWhere(tokens);
+    return Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM assets a WHERE $where', args),
+        ) ??
+        0;
+  }
+
+  /// Tokens the word being typed could be, with the number of items the
+  /// search would show with it (zero-count ones are left out). Up to [perKind]
+  /// per kind, in this order: dates (years, months), moments, tags, albums.
+  Future<List<SearchSuggestion>> searchSuggestions(
+    String word, {
+    List<SearchToken> current = const [],
+    int perKind = 3,
+  }) async {
+    final w = word.trim().toLowerCase();
+    if (w.isEmpty) return const [];
+    final db = await _database;
+    final candidates = <SearchToken>[];
+
+    // Years: digits typed so far.
+    if (RegExp(r'^\d{1,4}$').hasMatch(w)) {
+      final years = await db.rawQuery(
+        "SELECT DISTINCT strftime('%Y', $_localTime) AS y FROM assets a "
+        "WHERE a.source = 'gallery' AND a.missing_since IS NULL "
+        'AND y LIKE ? ORDER BY y DESC',
+        ['$w%'],
+      );
+      for (final r in years) {
+        final y = r['y'] as String?;
+        if (y != null) candidates.add(SearchToken(SearchKind.year, y, y));
+      }
+    }
+    // Months: at least 3 letters of an English month name.
+    if (w.length >= 3 && RegExp(r'^[a-z]+$').hasMatch(w)) {
+      for (var i = 0; i < 12; i++) {
+        final name = _monthNames[i];
+        if (name.startsWith(w)) {
+          candidates.add(
+            SearchToken(
+              SearchKind.month,
+              '${i + 1}',
+              '${name[0].toUpperCase()}${name.substring(1)}',
+            ),
+          );
+        }
+      }
+    }
+    final like = '${escapeLike(w)}%';
+    final wordLike = '% ${escapeLike(w)}%';
+    // Moments: a word of the name starts with it; locked moments never show.
+    for (final r in await db.rawQuery(
+      r"SELECT id, name FROM moments WHERE pin_hash IS NULL AND "
+      r"(name_key LIKE ? ESCAPE '\' OR name_key LIKE ? ESCAPE '\') "
+      'ORDER BY moment_date DESC LIMIT 20',
+      [like, wordLike],
+    )) {
+      candidates.add(
+        SearchToken(SearchKind.moment, '${r['id']}', r['name'] as String),
+      );
+    }
+    // Tags (normalized like every tag).
+    final tagWord = normalizeTag(w);
+    if (tagWord.isNotEmpty) {
+      for (final r in await db.rawQuery(
+        r"SELECT name FROM tags WHERE name LIKE ? ESCAPE '\' "
+        'ORDER BY name LIMIT 20',
+        ['${escapeLike(tagWord)}%'],
+      )) {
+        final name = r['name'] as String;
+        candidates.add(SearchToken(SearchKind.tag, name, name));
+      }
+    }
+    // Albums.
+    for (final r in await db.rawQuery(
+      r"SELECT DISTINCT album FROM assets WHERE source = 'gallery' "
+      r"AND album IS NOT NULL AND (lower(album) LIKE ? ESCAPE '\' "
+      r"OR lower(album) LIKE ? ESCAPE '\') LIMIT 20",
+      [like, wordLike],
+    )) {
+      final album = r['album'] as String;
+      candidates.add(SearchToken(SearchKind.album, album, album));
+    }
+
+    final result = <SearchSuggestion>[];
+    final perKindCount = <SearchKind, List<SearchSuggestion>>{};
+    for (final c in candidates) {
+      if (current.contains(c)) continue;
+      final n = await searchCount([...current, c]);
+      if (n == 0) continue;
+      perKindCount.putIfAbsent(c.kind, () => []).add(SearchSuggestion(c, n));
+    }
+    for (final kind in const [
+      SearchKind.year,
+      SearchKind.month,
+      SearchKind.moment,
+      SearchKind.tag,
+      SearchKind.album,
+    ]) {
+      final list = perKindCount[kind] ?? const [];
+      final sorted = [...list]..sort((a, b) => b.count.compareTo(a.count));
+      result.addAll(sorted.take(perKind));
+    }
+    return result;
+  }
+
+  /// "Narrow down": tags and moments that appear most often in the current
+  /// result, not yet in the search, each with its count. Ones that would not
+  /// narrow (every item has them) are left out.
+  Future<List<SearchSuggestion>> narrowDown(
+    List<SearchToken> tokens, {
+    int limit = 6,
+  }) async {
+    if (tokens.isEmpty) return const [];
+    final db = await _database;
+    final (where, args) = _searchWhere(tokens);
+    final total = await searchCount(tokens);
+    final tags = await db.rawQuery(
+      'SELECT g.name, COUNT(*) AS n FROM assets a '
+      'JOIN asset_tags t ON t.asset_id = a.id JOIN tags g ON g.id = t.tag_id '
+      'WHERE $where GROUP BY g.id ORDER BY n DESC, g.name LIMIT 20',
+      args,
+    );
+    final moments = await db.rawQuery(
+      'SELECT mo.id, mo.name, COUNT(DISTINCT a.id) AS n FROM assets a '
+      'JOIN media m ON m.asset_id = a.id AND m.is_draft = 0 '
+      'JOIN moments mo ON mo.id = m.moment_id AND mo.pin_hash IS NULL '
+      'WHERE $where GROUP BY mo.id ORDER BY n DESC, mo.name LIMIT 20',
+      args,
+    );
+    final all =
+        [
+            for (final r in tags)
+              SearchSuggestion(
+                SearchToken(
+                  SearchKind.tag,
+                  r['name'] as String,
+                  r['name'] as String,
+                ),
+                r['n'] as int,
+              ),
+            for (final r in moments)
+              SearchSuggestion(
+                SearchToken(
+                  SearchKind.moment,
+                  '${r['id']}',
+                  r['name'] as String,
+                ),
+                r['n'] as int,
+              ),
+          ].where((s) => !tokens.contains(s.token) && s.count < total).toList()
+          ..sort((a, b) => b.count.compareTo(a.count));
+    return all.take(limit).toList();
+  }
+
+  /// The last searches (newest first, at most 8).
+  Future<List<List<SearchToken>>> recentSearches() async {
+    final raw = await setting(recentSearchesKey);
+    if (raw == null) return const [];
+    try {
+      return [
+        for (final s in jsonDecode(raw) as List)
+          [for (final t in s as List) ?SearchToken.fromJson(t)],
+      ].where((s) => s.isNotEmpty).toList();
+    } on Object {
+      return const [];
+    }
+  }
+
+  Future<void> saveRecentSearch(List<SearchToken> tokens) async {
+    if (tokens.isEmpty) return;
+    final list = await recentSearches();
+    bool same(List<SearchToken> a) =>
+        a.length == tokens.length &&
+        [for (var i = 0; i < a.length; i++) a[i] == tokens[i]].every((x) => x);
+    final next = [tokens, ...list.where((s) => !same(s))].take(8).toList();
+    await setSetting(
+      recentSearchesKey,
+      jsonEncode([
+        for (final s in next) [for (final t in s) t.toJson()],
+      ]),
+    );
   }
 
   /// Items of a moment whose photo was deleted from the gallery.

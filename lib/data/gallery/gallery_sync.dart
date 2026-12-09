@@ -26,6 +26,7 @@ class GallerySync {
   static const _pageSize = 500;
   static const lastSyncKey = 'gallery.last_sync_at';
   static const lastGenerationKey = 'gallery.last_generation';
+  static const lastAccessKey = 'gallery.last_access';
 
   final MomentsRepository _repo;
   final GalleryChannel _channel;
@@ -94,7 +95,12 @@ class GallerySync {
     if (access == GalleryAccess.none) return;
 
     final generation = await _channel.generation();
-    final lastSync = int.tryParse(await _repo.setting(lastSyncKey) ?? '');
+    // A changed access (e.g. more photos allowed) needs a full scan: newly
+    // visible photos keep their old generation and modification date.
+    final accessChanged = await _repo.setting(lastAccessKey) != access.name;
+    final lastSync = accessChanged
+        ? null
+        : int.tryParse(await _repo.setting(lastSyncKey) ?? '');
     final lastGeneration = int.tryParse(
       await _repo.setting(lastGenerationKey) ?? '',
     );
@@ -134,6 +140,7 @@ class GallerySync {
     }
 
     await _repo.setSetting(lastSyncKey, '$startedAt');
+    await _repo.setSetting(lastAccessKey, access.name);
     if (generation != null) {
       await _repo.setSetting(lastGenerationKey, '$generation');
     }

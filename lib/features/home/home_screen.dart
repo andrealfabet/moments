@@ -13,17 +13,21 @@ import '../../widgets/capture_button.dart';
 import '../../widgets/media_thumb.dart';
 import '../backup/backup_screens.dart';
 import '../capture/capture_flow.dart';
+import '../gallery/gallery_tab.dart';
 import '../lock/lock_flow.dart';
 import '../moment/delete_moment.dart';
 import '../moment/new_moment_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
-import '../tag/tag_detail_screen.dart';
 import 'gallery_move_screen.dart';
 import 'note_color_sheet.dart';
 import 'note_colors.dart';
 
-enum _HomeView { moments, tags }
+/// The Home tabs (spec 022): Moments · Gallery.
+enum _HomeView { moments, gallery }
+
+/// The tab last shown; remembered for this session only (spec 022).
+_HomeView _sessionView = _HomeView.moments;
 
 /// How the Moments tab shows moments; persisted in `settings`.
 enum MomentLayout { grid, list }
@@ -39,7 +43,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = MomentsRepository.instance;
-  _HomeView _view = _HomeView.moments;
+  _HomeView _view = _sessionView;
+
+  /// Select mode is on in the Gallery tab: the capture button hides.
+  bool _gallerySelecting = false;
   MomentLayout _layout = MomentLayout.grid;
 
   late Future<_HomeData> _data;
@@ -98,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<_HomeData> _load() async => _HomeData(
     moments: await _repo.momentSummaries(),
-    tags: await _repo.tagSummaries(),
+    hasTags: (await _repo.tagSummaries()).isNotEmpty,
     draftCount: (await _repo.draftItems()).length,
     reminder: await BackupService.instance.reminder(),
   );
@@ -141,8 +148,99 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ok == true) await _repo.discardDraft();
   }
 
+  void _setView(_HomeView view) {
+    _sessionView = view;
+    setState(() {
+      _view = view;
+      _gallerySelecting = false;
+    });
+  }
+
+  /// Brand row, tabs and banners; shared by both tabs.
+  List<Widget> _header(_HomeData? data) {
+    final moments = _view == _HomeView.moments;
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+        sliver: SliverToBoxAdapter(
+          child: Row(
+            children: [
+              const BrandLockup(),
+              const Spacer(),
+              // The Gallery tab has its own search field (spec 022).
+              if (moments)
+                IconButton(
+                  tooltip: 'Search',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SearchScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.search),
+                ),
+              TextButton.icon(
+                onPressed: _openNewMoment,
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('New moment'),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onSurface,
+                  minimumSize: const Size(0, 48),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: _ViewSwitcher(
+          value: _view,
+          onChanged: _setView,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (moments)
+                IconButton(
+                  tooltip: _layout == MomentLayout.grid
+                      ? 'Show as list'
+                      : 'Show as grid',
+                  onPressed: _toggleLayout,
+                  icon: Icon(
+                    _layout == MomentLayout.grid
+                        ? Icons.view_agenda_outlined
+                        : Icons.grid_view,
+                  ),
+                ),
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: _openSettings,
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (data != null && data.draftCount > 0)
+        SliverToBoxAdapter(
+          child: _DraftBanner(
+            count: data.draftCount,
+            onResume: _openCapture,
+            onDiscard: () => _confirmDiscardDraft(data.draftCount),
+          ),
+        ),
+      if (data != null && data.reminder != null)
+        SliverToBoxAdapter(
+          child: _BackupBanner(
+            text: data.reminder!.text,
+            onLater: _snoozeReminder,
+            onBackUp: _backUp,
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final gallery = _view == _HomeView.gallery;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -150,93 +248,24 @@ class _HomeScreenState extends State<HomeScreen> {
           future: _data,
           builder: (context, snap) {
             final data = snap.data;
+            if (gallery) {
+              return GalleryTab(
+                header: _header(data),
+                onSelectingChanged: (v) =>
+                    setState(() => _gallerySelecting = v),
+              );
+            }
             return CustomScrollView(
               slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Row(
-                      children: [
-                        const BrandLockup(),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Search',
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SearchScreen(),
-                            ),
-                          ),
-                          icon: const Icon(Icons.search),
-                        ),
-                        TextButton.icon(
-                          onPressed: _openNewMoment,
-                          icon: const Icon(Icons.add, size: 20),
-                          label: const Text('New moment'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .onSurface,
-                            minimumSize: const Size(0, 48),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: _ViewSwitcher(
-                    value: _view,
-                    onChanged: (v) => setState(() => _view = v),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_view == _HomeView.moments)
-                          IconButton(
-                            tooltip: _layout == MomentLayout.grid
-                                ? 'Show as list'
-                                : 'Show as grid',
-                            onPressed: _toggleLayout,
-                            icon: Icon(
-                              _layout == MomentLayout.grid
-                                  ? Icons.view_agenda_outlined
-                                  : Icons.grid_view,
-                            ),
-                          ),
-                        IconButton(
-                          tooltip: 'Settings',
-                          onPressed: _openSettings,
-                          icon: const Icon(Icons.settings_outlined),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (data != null && data.draftCount > 0)
-                  SliverToBoxAdapter(
-                    child: _DraftBanner(
-                      count: data.draftCount,
-                      onResume: _openCapture,
-                      onDiscard: () => _confirmDiscardDraft(data.draftCount),
-                    ),
-                  ),
-                if (data != null && data.reminder != null)
-                  SliverToBoxAdapter(
-                    child: _BackupBanner(
-                      text: data.reminder!.text,
-                      onLater: _snoozeReminder,
-                      onBackUp: _backUp,
-                    ),
-                  ),
+                ..._header(data),
                 if (data == null)
                   const SliverFillRemaining(child: SizedBox.shrink())
-                else if (_view == _HomeView.moments)
+                else
                   _MomentList(
                     items: data.moments,
                     layout: _layout,
-                    offerRestore: data.tags.isEmpty && data.draftCount == 0,
-                  )
-                else
-                  _TagGrid(items: data.tags),
+                    offerRestore: !data.hasTags && data.draftCount == 0,
+                  ),
                 const SliverToBoxAdapter(child: SizedBox(height: 140)),
               ],
             );
@@ -244,7 +273,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: CaptureButton(onPressed: _openCapture),
+      floatingActionButton: gallery && _gallerySelecting
+          ? null
+          : CaptureButton(onPressed: _openCapture),
     );
   }
 }
@@ -252,13 +283,13 @@ class _HomeScreenState extends State<HomeScreen> {
 class _HomeData {
   const _HomeData({
     required this.moments,
-    required this.tags,
+    required this.hasTags,
     required this.draftCount,
     required this.reminder,
   });
 
   final List<MomentSummary> moments;
-  final List<TagSummary> tags;
+  final bool hasTags;
   final int draftCount;
   final BackupReminder? reminder;
 }
@@ -318,7 +349,7 @@ class _ViewSwitcher extends StatelessWidget {
         children: [
           tab(_HomeView.moments, 'Moments'),
           const SizedBox(width: 20),
-          tab(_HomeView.tags, 'Tags'),
+          tab(_HomeView.gallery, 'Gallery'),
           const Spacer(),
           ?trailing,
         ],
@@ -935,70 +966,6 @@ class _SwipeAction extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _TagGrid extends StatelessWidget {
-  const _TagGrid({required this.items});
-
-  final List<TagSummary> items;
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return const _EmptyState(text: 'No tags yet.');
-    }
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      sliver: SliverGrid.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 20,
-          crossAxisSpacing: 16,
-          childAspectRatio: 0.78,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, i) {
-          final tag = items[i];
-          return InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => TagDetailScreen(tag: tag.name),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: MediaThumb(
-                      path: tag.coverPath,
-                      type: tag.coverType,
-                      storeId: tag.coverStoreId,
-                      radius: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  tag.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  itemCount(tag.mediaCount),
-                  style: TextStyle(color: muted, fontSize: 13),
-                ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }
