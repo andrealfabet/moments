@@ -88,17 +88,27 @@ class MomentsRepository {
     }
     final now = _now;
     final mediaType = type ?? MediaType.fromPath(sourcePath);
-    final id = await db.insert('media', {
-      'type': mediaType.name,
-      'path': target,
-      'original_name': originalName,
-      'captured_at': now,
-      'created_at': now,
-      'is_draft': 1,
+    final (assetId, id) = await db.transaction((txn) async {
+      final assetId = await txn.insert('assets', {
+        'source': 'app',
+        'type': mediaType.name,
+        'display_name': originalName,
+        'taken_at': now,
+        'path': target,
+        'size': await File(target).length(),
+        'created_at': now,
+      });
+      final id = await txn.insert('media', {
+        'asset_id': assetId,
+        'is_draft': 1,
+        'created_at': now,
+      });
+      return (assetId, id);
     });
     _changed();
     return MediaItem(
       id: id,
+      assetId: assetId,
       type: mediaType,
       path: target,
       capturedAt: now,
@@ -108,34 +118,97 @@ class MomentsRepository {
 
   Future<List<MediaItem>> draftItems() async {
     final db = await _database;
-    final rows = await db.query(
-      'media',
-      where: 'is_draft = 1',
-      orderBy: 'captured_at, id',
+    final rows = await db.rawQuery(
+      'SELECT $mediaItemColumns FROM media m '
+      'JOIN assets a ON a.id = m.asset_id '
+      'WHERE m.is_draft = 1 ORDER BY m.created_at, m.id',
     );
     return rows.map(MediaItem.fromRow).toList();
   }
 
   Future<void> removeDraftItem(MediaItem item) async {
     final db = await _database;
-    await db.delete(
-      'media',
-      where: 'id = ? AND is_draft = 1',
-      whereArgs: [item.id],
-    );
-    await _deleteFile(item.path);
+    final paths = await db.transaction((txn) async {
+      await txn.delete(
+        'media',
+        where: 'id = ? AND is_draft = 1',
+        whereArgs: [item.id],
+      );
+      return _dropUnusedAppAssets(txn, draftAssets: [item.assetId]);
+    });
+    for (final path in paths) {
+      await _deleteFile(path);
+    }
     _changed();
   }
 
   Future<void> discardDraft() async {
-    final items = await draftItems();
     final db = await _database;
-    await db.delete('media', where: 'is_draft = 1');
-    for (final item in items) {
-      await _deleteFile(item.path);
+    final paths = await db.transaction((txn) async {
+      final assets = [
+        for (final r in await txn.query(
+          'media',
+          columns: ['asset_id'],
+          where: 'is_draft = 1',
+        ))
+          r['asset_id'] as int,
+      ];
+      await txn.delete('media', where: 'is_draft = 1');
+      return _dropUnusedAppAssets(txn, draftAssets: assets);
+    });
+    for (final path in paths) {
+      await _deleteFile(path);
     }
     _changed();
   }
+
+  /// Deletes app-owned assets that nothing uses any more and returns their
+  /// file paths (the caller deletes the files after the transaction).
+  ///
+  /// With [draftAssets] these are the untagged captures of a discarded draft
+  /// that never reached a moment. Otherwise only legacy `file` items, which
+  /// have no gallery copy (spec 022). App-owned photos and videos outside a
+  /// moment are kept: they move into the phone's gallery (spec 022, phase 3).
+  Future<List<String>> _dropUnusedAppAssets(
+    DatabaseExecutor txn, {
+    List<int>? draftAssets,
+  }) async {
+    if (draftAssets != null && draftAssets.isEmpty) return const [];
+    final where =
+        "a.source = 'app' AND NOT EXISTS "
+        '(SELECT 1 FROM media m WHERE m.asset_id = a.id) AND '
+        '${draftAssets != null ? 'a.id IN (${draftAssets.join(',')}) AND NOT EXISTS (SELECT 1 FROM asset_tags at WHERE at.asset_id = a.id)' : "a.type = 'file'"}';
+    final rows = await txn.rawQuery(
+      'SELECT a.id, a.path FROM assets a WHERE $where',
+    );
+    if (rows.isEmpty) return const [];
+    await txn.rawDelete(
+      'DELETE FROM assets WHERE id IN (${rows.map((r) => r['id']).join(',')})',
+    );
+    await _deleteUnusedTags(txn);
+    return [
+      for (final r in rows)
+        if (r['path'] != null) r['path'] as String,
+    ];
+  }
+
+  Future<void> _deleteUnusedTags(DatabaseExecutor txn) => txn.rawDelete(
+    'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM asset_tags)',
+  );
+
+  /// Moves the cover of [momentId] to its first photo (or first item) when
+  /// the cover is unset or no longer one of its items.
+  Future<void> _fixCover(DatabaseExecutor txn, int momentId) => txn.rawUpdate(
+    '''
+    UPDATE moments SET cover_media_id =
+      (SELECT m.id FROM media m JOIN assets a ON a.id = m.asset_id
+       WHERE m.moment_id = moments.id
+       ORDER BY (a.type = 'photo' AND a.missing_since IS NULL) DESC,
+         m.sort_order, m.id LIMIT 1)
+    WHERE id = ? AND (cover_media_id IS NULL OR cover_media_id NOT IN
+      (SELECT id FROM media WHERE moment_id = moments.id))''',
+    [momentId],
+  );
 
   /// Saves the whole draft batch into a moment with the given tags.
   /// Uses [existingMomentId], or finds/creates a moment by name + date.
@@ -202,37 +275,46 @@ class MomentsRepository {
           -1;
       final drafts = await txn.query(
         'media',
-        columns: ['id'],
+        columns: ['id', 'asset_id'],
         where: 'is_draft = 1',
-        orderBy: 'captured_at, id',
+        orderBy: 'created_at, id',
       );
       var sort = maxSort + 1;
       for (final row in drafts) {
         final mediaId = row['id'] as int;
-        await txn.update(
+        final assetId = row['asset_id'] as int;
+        final already = await txn.query(
           'media',
-          {'moment_id': momentId, 'is_draft': 0, 'sort_order': sort++},
-          where: 'id = ?',
-          whereArgs: [mediaId],
+          columns: ['id'],
+          where: 'moment_id = ? AND asset_id = ?',
+          whereArgs: [momentId, assetId],
         );
+        if (already.isNotEmpty) {
+          // The photo is already in this moment: keep one link.
+          await txn.delete('media', where: 'id = ?', whereArgs: [mediaId]);
+        } else {
+          await txn.update(
+            'media',
+            {'moment_id': momentId, 'is_draft': 0, 'sort_order': sort++},
+            where: 'id = ?',
+            whereArgs: [mediaId],
+          );
+        }
         for (final tagId in tagIds) {
-          await txn.insert('media_tags', {
-            'media_id': mediaId,
+          await txn.insert('asset_tags', {
+            'asset_id': assetId,
             'tag_id': tagId,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       }
 
-      await txn.rawUpdate(
-        '''
-        UPDATE moments SET updated_at = ?,
-          cover_media_id = COALESCE(cover_media_id,
-            (SELECT id FROM media WHERE moment_id = ? AND type = 'photo'
-             ORDER BY sort_order LIMIT 1),
-            (SELECT id FROM media WHERE moment_id = ? ORDER BY sort_order LIMIT 1))
-        WHERE id = ?''',
-        [now, momentId, momentId, momentId],
+      await txn.update(
+        'moments',
+        {'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [momentId],
       );
+      await _fixCover(txn, momentId);
       return momentId;
     });
     _changed();
@@ -250,18 +332,17 @@ class MomentsRepository {
       final rows = await db.rawQuery(
         '''
         SELECT t.name FROM tags t
-        JOIN media_tags mt ON mt.tag_id = t.id
-        JOIN media m ON m.id = mt.media_id
-        GROUP BY t.id ORDER BY MAX(m.created_at) DESC LIMIT ?''',
+        JOIN asset_tags at ON at.tag_id = t.id
+        GROUP BY t.id ORDER BY MAX(at.rowid) DESC LIMIT ?''',
         [limit],
       );
       return rows.map((r) => r['name'] as String).toList();
     }
     final rows = await db.rawQuery(
       '''
-      SELECT t.name, COUNT(mt.media_id) AS uses,
+      SELECT t.name, COUNT(at.asset_id) AS uses,
         CASE WHEN t.name LIKE ? THEN 0 ELSE 1 END AS rank
-      FROM tags t LEFT JOIN media_tags mt ON mt.tag_id = t.id
+      FROM tags t LEFT JOIN asset_tags at ON at.tag_id = t.id
       WHERE t.name LIKE ?
       GROUP BY t.id ORDER BY rank, uses DESC, t.name LIMIT ?''',
       ['$q%', '%$q%', limit],
@@ -275,9 +356,7 @@ class MomentsRepository {
     final q = query.trim().toLowerCase();
     final rows = await db.query(
       'moments',
-      where: q.isEmpty
-          ? 'is_unsorted = 0'
-          : 'is_unsorted = 0 AND name_key LIKE ?',
+      where: q.isEmpty ? null : 'name_key LIKE ?',
       whereArgs: q.isEmpty ? null : ['%$q%'],
       orderBy: 'moment_date DESC, updated_at DESC',
       limit: limit,
@@ -287,9 +366,8 @@ class MomentsRepository {
 
   // ---------------------------------------------------------------- reads
 
-  /// Moments for the Home list, the Unsorted moment first (spec 021). With
-  /// [search], only moments whose name or diary-page text contains it
-  /// (case-insensitive, FR-06); Unsorted has neither, so it never matches.
+  /// Moments for the Home list. With [search], only moments whose name or
+  /// diary-page text contains it (case-insensitive, FR-06).
   Future<List<MomentSummary>> momentSummaries({String? search}) async {
     final db = await _database;
     final q = (search ?? '').trim().toLowerCase();
@@ -302,62 +380,46 @@ class MomentsRepository {
       '''
       SELECT mo.*,
         (SELECT COUNT(*) FROM media WHERE moment_id = mo.id) AS media_count,
-        c.path AS cover_path, c.type AS cover_type
+        ca.path AS cover_path, ca.type AS cover_type
       FROM moments mo
       LEFT JOIN media c ON c.id = mo.cover_media_id
+      LEFT JOIN assets ca ON ca.id = c.asset_id
       $where
-      ORDER BY mo.is_unsorted DESC, mo.moment_date DESC, mo.updated_at DESC''',
+      ORDER BY mo.moment_date DESC, mo.updated_at DESC''',
       q.isEmpty ? null : [like, like],
     );
-    final result = <MomentSummary>[];
-    for (final r in rows) {
-      final moment = Moment.fromRow(r);
-      result.add(
+    return [
+      for (final r in rows)
         MomentSummary(
-          moment: moment,
+          moment: Moment.fromRow(r),
           mediaCount: r['media_count'] as int,
           coverPath: r['cover_path'] as String?,
           coverType: r['cover_type'] == null
               ? null
               : MediaType.fromName(r['cover_type'] as String),
-          preview: moment.isUnsorted
-              ? (await db.query(
-                  'media',
-                  where: 'moment_id = ?',
-                  whereArgs: [moment.id],
-                  orderBy: 'sort_order DESC, id DESC',
-                  limit: 4,
-                )).map(MediaItem.fromRow).toList()
-              : const [],
         ),
-      );
-    }
-    return result;
+    ];
   }
 
-  /// Tags for the Home grid; with [search], only tags containing it.
+  /// Tags with their number of photos (tags belong to the photo, spec 022);
+  /// with [search], only tags containing it.
   Future<List<TagSummary>> tagSummaries({String? search}) async {
     final db = await _database;
     final q = normalizeTag(search ?? '');
-    final where = q.isEmpty ? '' : r"WHERE t.name LIKE ? ESCAPE '\'";
+    const cover = '''
+      FROM asset_tags at2 JOIN assets a2 ON a2.id = at2.asset_id
+      WHERE at2.tag_id = t.id
+      ORDER BY (a2.type = 'photo') DESC, a2.taken_at DESC LIMIT 1''';
     final rows = await db.rawQuery(
       '''
-      SELECT t.name, COUNT(m.id) AS media_count,
-        (SELECT m2.path FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
-         LEFT JOIN moments lm2 ON lm2.id = m2.moment_id
-         WHERE mt2.tag_id = t.id AND m2.is_draft = 0 AND lm2.pin_hash IS NULL
-         ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_path,
-        (SELECT m2.type FROM media_tags mt2 JOIN media m2 ON m2.id = mt2.media_id
-         LEFT JOIN moments lm2 ON lm2.id = m2.moment_id
-         WHERE mt2.tag_id = t.id AND m2.is_draft = 0 AND lm2.pin_hash IS NULL
-         ORDER BY (m2.type = 'photo') DESC, m2.created_at DESC LIMIT 1) AS cover_type
+      SELECT t.name, COUNT(at.asset_id) AS media_count,
+        (SELECT a2.path $cover) AS cover_path,
+        (SELECT a2.type $cover) AS cover_type
       FROM tags t
-      JOIN media_tags mt ON mt.tag_id = t.id
-      JOIN media m ON m.id = mt.media_id AND m.is_draft = 0
-      LEFT JOIN moments lm ON lm.id = m.moment_id
-      WHERE lm.pin_hash IS NULL ${where.isEmpty ? '' : 'AND ${where.substring(6)}'}
+      JOIN asset_tags at ON at.tag_id = t.id
+      ${q.isEmpty ? '' : r"WHERE t.name LIKE ? ESCAPE '\'"}
       GROUP BY t.id
-      ORDER BY MAX(m.created_at) DESC''',
+      ORDER BY MAX(at.rowid) DESC''',
       q.isEmpty ? null : ['%${escapeLike(q)}%'],
     );
     return rows
@@ -382,11 +444,11 @@ class MomentsRepository {
 
   Future<List<MediaItem>> mediaOfMoment(int momentId) async {
     final db = await _database;
-    final rows = await db.query(
-      'media',
-      where: 'moment_id = ?',
-      whereArgs: [momentId],
-      orderBy: 'sort_order, id',
+    final rows = await db.rawQuery(
+      'SELECT $mediaItemColumns FROM media m '
+      'JOIN assets a ON a.id = m.asset_id '
+      'WHERE m.moment_id = ? ORDER BY m.sort_order, m.id',
+      [momentId],
     );
     return rows.map(MediaItem.fromRow).toList();
   }
@@ -396,8 +458,8 @@ class MomentsRepository {
     final rows = await db.rawQuery(
       '''
       SELECT t.name, COUNT(*) AS uses FROM tags t
-      JOIN media_tags mt ON mt.tag_id = t.id
-      JOIN media m ON m.id = mt.media_id
+      JOIN asset_tags at ON at.tag_id = t.id
+      JOIN media m ON m.asset_id = at.asset_id
       WHERE m.moment_id = ?
       GROUP BY t.id ORDER BY uses DESC, t.name''',
       [momentId],
@@ -405,21 +467,25 @@ class MomentsRepository {
     return rows.map((r) => r['name'] as String).toList();
   }
 
-  /// All media with [tag], grouped by their moment (newest moment first,
-  /// the Unsorted moment last). Media of locked moments are hidden.
+  /// All photos with [tag], grouped by their moment (newest moment first).
+  /// Locked moments are not shown: photos that are in no other moment, and
+  /// photos in no moment at all, form the last group, "Gallery", with
+  /// `moment == null` (spec 022). Their [MediaItem.id] is the negative asset
+  /// id, since they are not a moment item.
   Future<List<MomentGroup>> mediaByTag(String tag) async {
     final db = await _database;
     final rows = await db.rawQuery(
       '''
-      SELECT m.*, mo.id AS mo_id, mo.name AS mo_name, mo.moment_date AS mo_date,
-        mo.created_at AS mo_created, mo.cover_media_id AS mo_cover,
-        mo.is_unsorted AS mo_unsorted
+      SELECT $mediaItemColumns, mo.id AS mo_id, mo.name AS mo_name,
+        mo.moment_date AS mo_date, mo.created_at AS mo_created,
+        mo.cover_media_id AS mo_cover
       FROM media m
-      JOIN media_tags mt ON mt.media_id = m.id
-      JOIN tags t ON t.id = mt.tag_id
+      JOIN assets a ON a.id = m.asset_id
+      JOIN asset_tags at ON at.asset_id = a.id
+      JOIN tags t ON t.id = at.tag_id
       JOIN moments mo ON mo.id = m.moment_id
       WHERE t.name = ? AND m.is_draft = 0 AND mo.pin_hash IS NULL
-      ORDER BY mo.is_unsorted, mo.moment_date DESC, mo.id, m.sort_order, m.id''',
+      ORDER BY mo.moment_date DESC, mo.id, m.sort_order, m.id''',
       [tag],
     );
     final groups = <int, MomentGroup>{};
@@ -434,14 +500,31 @@ class MomentsRepository {
             dateKey: r['mo_date'] as String,
             createdAt: r['mo_created'] as int,
             coverMediaId: r['mo_cover'] as int?,
-            isUnsorted: r['mo_unsorted'] == 1,
           ),
           items: [],
         ),
       );
       group.items.add(MediaItem.fromRow(r));
     }
-    return groups.values.toList();
+    final loose = await db.rawQuery(
+      '''
+      SELECT -a.id AS id, NULL AS moment_id, a.id AS asset_id, 0 AS is_draft,
+        0 AS sort_order, a.type, a.path, a.display_name AS original_name,
+        a.taken_at AS captured_at, a.store_id, a.missing_since
+      FROM assets a
+      JOIN asset_tags at ON at.asset_id = a.id
+      JOIN tags t ON t.id = at.tag_id
+      WHERE t.name = ? AND NOT EXISTS (
+        SELECT 1 FROM media m JOIN moments mo ON mo.id = m.moment_id
+        WHERE m.asset_id = a.id AND m.is_draft = 0 AND mo.pin_hash IS NULL)
+      ORDER BY a.taken_at DESC, a.id DESC''',
+      [tag],
+    );
+    return [
+      ...groups.values,
+      if (loose.isNotEmpty)
+        MomentGroup(moment: null, items: loose.map(MediaItem.fromRow).toList()),
+    ];
   }
 
   /// Tags of every media item in a moment (for the tag filter, spec 016).
@@ -450,8 +533,8 @@ class MomentsRepository {
     final rows = await db.rawQuery(
       '''
       SELECT m.id AS media_id, t.name FROM media m
-      JOIN media_tags mt ON mt.media_id = m.id
-      JOIN tags t ON t.id = mt.tag_id
+      JOIN asset_tags at ON at.asset_id = m.asset_id
+      JOIN tags t ON t.id = at.tag_id
       WHERE m.moment_id = ?''',
       [momentId],
     );
@@ -546,7 +629,8 @@ class MomentsRepository {
   }
 
   /// Checks a PIN and applies the lockout rules (core/lockout.dart).
-  /// On [PinOutcome.delete] the moment **and its media** are deleted.
+  /// On [PinOutcome.delete] the moment is deleted; its photos stay
+  /// (spec 022).
   Future<PinAttemptResult> tryPin(int momentId, String pin) async {
     final db = await _database;
     final rows = await db.query(
@@ -584,61 +668,38 @@ class MomentsRepository {
     return result;
   }
 
-  /// Deletes a moment and its diary page but keeps its photos, videos,
-  /// files and their tags (spec 021): they move into the Unsorted moment,
-  /// which is created the first time and reused after that. A moment without
-  /// items is simply deleted. Returns the number of items moved.
-  ///
-  /// The Unsorted moment itself is deleted with [deleteMoment] instead.
-  Future<int> deleteMomentToUnsorted(int momentId) async {
-    final voices = await voiceNotesOfMoment(momentId);
+  /// Removes items from their moment (spec 022): only the links go; the
+  /// photos stay in the phone's gallery and keep their tags. Legacy `file`
+  /// items that no moment uses any more are deleted with their app file.
+  Future<void> removeFromMoment(List<MediaItem> items) async {
+    final ids = [
+      for (final i in items)
+        if (i.id > 0) i.id,
+    ];
+    if (ids.isEmpty) return;
     final db = await _database;
-    final moved = await db.transaction((txn) async {
-      final count =
-          Sqflite.firstIntValue(
-            await txn.rawQuery(
-              'SELECT COUNT(*) FROM media WHERE moment_id = ?',
-              [momentId],
-            ),
-          ) ??
-          0;
-      if (count > 0) {
-        final now = _now;
-        final unsortedId = await unsortedMomentId(txn, now);
-        final maxSort =
-            Sqflite.firstIntValue(
-              await txn.rawQuery(
-                'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
-                [unsortedId],
-              ),
-            ) ??
-            -1;
-        await txn.rawUpdate(
-          'UPDATE media SET moment_id = ?, sort_order = sort_order + ? '
-          'WHERE moment_id = ?',
-          [unsortedId, maxSort + 1, momentId],
-        );
+    final paths = await db.transaction((txn) async {
+      final moments = [
+        for (final r in await txn.rawQuery(
+          'SELECT DISTINCT moment_id FROM media WHERE id IN (${ids.join(',')}) '
+          'AND moment_id IS NOT NULL',
+        ))
+          r['moment_id'] as int,
+      ];
+      await txn.rawDelete('DELETE FROM media WHERE id IN (${ids.join(',')})');
+      for (final m in moments) {
+        await _fixCover(txn, m);
         await txn.update(
           'moments',
-          {'updated_at': now},
+          {'updated_at': _now},
           where: 'id = ?',
-          whereArgs: [unsortedId],
+          whereArgs: [m],
         );
       }
-      await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
-      return count;
+      return _dropUnusedAppAssets(txn);
     });
-    for (final v in voices) {
-      await _deleteFile(v.path);
-    }
-    _changed();
-    return moved;
-  }
-
-  /// Deletes several media items at once (spec 016).
-  Future<void> deleteMediaItems(List<MediaItem> items) async {
-    for (final item in items) {
-      await deleteMedia(item, notify: false);
+    for (final path in paths) {
+      await _deleteFile(path);
     }
     _changed();
   }
@@ -661,8 +722,8 @@ class MomentsRepository {
     final rows = await db.rawQuery(
       '''
       SELECT t.name FROM tags t
-      JOIN media_tags mt ON mt.tag_id = t.id
-      WHERE mt.media_id = (SELECT id FROM media WHERE moment_id = ?
+      JOIN asset_tags at ON at.tag_id = t.id
+      WHERE at.asset_id = (SELECT asset_id FROM media WHERE moment_id = ?
                            ORDER BY created_at DESC, id DESC LIMIT 1)
       ORDER BY t.name''',
       [momentId],
@@ -670,15 +731,29 @@ class MomentsRepository {
     return rows.map((r) => r['name'] as String).toList();
   }
 
+  /// Tags of the photo behind a moment item (or, for a negative id, of the
+  /// asset `-mediaId`, see [mediaByTag]).
   Future<List<String>> tagsOfMedia(int mediaId) async {
     final db = await _database;
+    final assetId = await _assetOf(db, mediaId);
     final rows = await db.rawQuery(
       '''
-      SELECT t.name FROM tags t JOIN media_tags mt ON mt.tag_id = t.id
-      WHERE mt.media_id = ? ORDER BY t.name''',
-      [mediaId],
+      SELECT t.name FROM tags t JOIN asset_tags at ON at.tag_id = t.id
+      WHERE at.asset_id = ? ORDER BY t.name''',
+      [assetId],
     );
     return rows.map((r) => r['name'] as String).toList();
+  }
+
+  Future<int?> _assetOf(DatabaseExecutor db, int mediaId) async {
+    if (mediaId < 0) return -mediaId;
+    final rows = await db.query(
+      'media',
+      columns: ['asset_id'],
+      where: 'id = ?',
+      whereArgs: [mediaId],
+    );
+    return rows.isEmpty ? null : rows.first['asset_id'] as int;
   }
 
   // ---------------------------------------------------------------- edits
@@ -714,6 +789,36 @@ class MomentsRepository {
     if (fromId == intoId) return;
     final db = await _database;
     await db.transaction((txn) async {
+      // A photo in both moments keeps the link of [intoId]; diary page
+      // elements of [fromId] that point at the dropped link are redirected.
+      final dupes = <int, int>{
+        for (final r in await txn.rawQuery(
+          '''
+          SELECT f.id AS from_id, i.id AS into_id FROM media f
+          JOIN media i ON i.asset_id = f.asset_id AND i.moment_id = ?
+          WHERE f.moment_id = ?''',
+          [intoId, fromId],
+        ))
+          r['from_id'] as int: r['into_id'] as int,
+      };
+      if (dupes.isNotEmpty) {
+        await txn.rawDelete(
+          'DELETE FROM media WHERE id IN (${dupes.keys.join(',')})',
+        );
+        final from = await txn.query(
+          'moments',
+          columns: ['notes'],
+          where: 'id = ?',
+          whereArgs: [fromId],
+        );
+        final notes = remapMediaIdsJson(from.first['notes'] as String?, dupes);
+        await txn.update(
+          'moments',
+          {'notes': notes},
+          where: 'id = ?',
+          whereArgs: [fromId],
+        );
+      }
       final maxSort =
           Sqflite.firstIntValue(
             await txn.rawQuery(
@@ -754,14 +859,13 @@ class MomentsRepository {
         whereArgs: [intoId],
       );
       await txn.delete('moments', where: 'id = ?', whereArgs: [fromId]);
-      await txn.rawUpdate(
-        '''
-        UPDATE moments SET updated_at = ?,
-          cover_media_id = COALESCE(cover_media_id,
-            (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1))
-        WHERE id = ?''',
-        [_now, intoId, intoId],
+      await txn.update(
+        'moments',
+        {'updated_at': _now},
+        where: 'id = ?',
+        whereArgs: [intoId],
       );
+      await _fixCover(txn, intoId);
     });
     _changed();
   }
@@ -777,16 +881,19 @@ class MomentsRepository {
     _changed();
   }
 
-  /// Replaces the tags of one media item (min. 1 tag).
+  /// Replaces the tags of the photo behind a moment item (min. 1 tag). The
+  /// tags belong to the photo, so every moment it is in shows them.
   Future<void> setMediaTags(int mediaId, List<String> tags) async {
     final clean = tags.map(normalizeTag).where((t) => t.isNotEmpty).toSet();
     if (clean.isEmpty) throw ArgumentError('At least one tag is required');
     final db = await _database;
     await db.transaction((txn) async {
+      final assetId = await _assetOf(txn, mediaId);
+      if (assetId == null) return;
       await txn.delete(
-        'media_tags',
-        where: 'media_id = ?',
-        whereArgs: [mediaId],
+        'asset_tags',
+        where: 'asset_id = ?',
+        whereArgs: [assetId],
       );
       for (final tag in clean) {
         await txn.insert('tags', {
@@ -798,14 +905,12 @@ class MomentsRepository {
           where: 'name = ?',
           whereArgs: [tag],
         );
-        await txn.insert('media_tags', {
-          'media_id': mediaId,
+        await txn.insert('asset_tags', {
+          'asset_id': assetId,
           'tag_id': row.first['id'],
         });
       }
-      await txn.rawDelete(
-        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
-      );
+      await _deleteUnusedTags(txn);
     });
     _changed();
   }
@@ -924,48 +1029,30 @@ class MomentsRepository {
 
   // -------------------------------------------------------------- deletes
 
-  Future<void> deleteMedia(MediaItem item, {bool notify = true}) async {
-    final db = await _database;
-    await db.transaction((txn) async {
-      await txn.delete('media', where: 'id = ?', whereArgs: [item.id]);
-      if (item.momentId != null) {
-        await txn.rawUpdate(
-          '''
-          UPDATE moments SET cover_media_id =
-            (SELECT id FROM media WHERE moment_id = ? ORDER BY (type = 'photo') DESC, sort_order LIMIT 1)
-          WHERE id = ? AND (cover_media_id = ? OR cover_media_id IS NULL)''',
-          [item.momentId, item.momentId, item.id],
-        );
-      }
-      await dropEmptyUnsorted(txn);
-      await txn.rawDelete(
-        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
-      );
-    });
-    await _deleteFile(item.path);
-    if (notify) _changed();
-  }
-
-  /// Deletes a moment with its items, diary page and voice notes; tags no
-  /// other item uses go too. Used for the Unsorted moment (spec 021) and the
-  /// automatic deletion after too many wrong PINs (spec 015).
-  Future<void> deleteMoment(int momentId) async {
-    final items = await mediaOfMoment(momentId);
+  /// Deletes a moment with its diary page and voice notes (spec 022). Its
+  /// photos stay in the phone's gallery with their tags; only the links go.
+  /// Used by the delete dialog and the automatic deletion after too many
+  /// wrong PINs (spec 015). Returns how many items the moment had.
+  Future<int> deleteMoment(int momentId) async {
     final voices = await voiceNotesOfMoment(momentId);
     final db = await _database;
-    await db.transaction((txn) async {
+    final (count, paths) = await db.transaction((txn) async {
+      final count =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COUNT(*) FROM media WHERE moment_id = ?',
+              [momentId],
+            ),
+          ) ??
+          0;
       await txn.delete('moments', where: 'id = ?', whereArgs: [momentId]);
-      await txn.rawDelete(
-        'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM media_tags)',
-      );
+      return (count, await _dropUnusedAppAssets(txn));
     });
-    for (final item in items) {
-      await _deleteFile(item.path);
-    }
-    for (final v in voices) {
-      await _deleteFile(v.path);
+    for (final path in [...paths, for (final v in voices) v.path]) {
+      await _deleteFile(path);
     }
     _changed();
+    return count;
   }
 
   Future<void> _deleteFile(String path) async {
@@ -997,15 +1084,16 @@ class MomentsRepository {
   }
 
   /// Every file the database refers to (spec 020), existing files only.
+  /// `media/<id>` entries are app-owned assets (id = asset id, spec 022).
   Future<List<BackupFileRef>> backupFiles() async {
     final db = await _database;
     final refs = <BackupFileRef>[];
-    for (final (table, kind) in const [
-      ('media', 'media'),
-      ('stickers', 'stickers'),
-      ('voice_notes', 'voice'),
+    for (final (table, kind, where) in const [
+      ('assets', 'media', "source = 'app' AND path IS NOT NULL"),
+      ('stickers', 'stickers', null),
+      ('voice_notes', 'voice', null),
     ]) {
-      final rows = await db.query(table, columns: ['id', 'path']);
+      final rows = await db.query(table, columns: ['id', 'path'], where: where);
       for (final r in rows) {
         final file = File(r['path'] as String);
         if (!await file.exists()) continue;
@@ -1051,6 +1139,11 @@ class MomentsRepository {
   /// database, [stagingDir] holds its files as `media/<id>`, `stickers/<id>`
   /// and `voice/<id>`.
   ///
+  /// [source] may be a v8 database (assets + moment items, spec 022) or an
+  /// older one (one media row per file); an older one is read as if every
+  /// media row were an app-owned asset with the same id. Its Unsorted moment
+  /// is dissolved like in the v8 upgrade.
+  ///
   /// Merge (default): moments with the same name + date are joined, files with
   /// identical content are kept once, everything else is added. [replace]
   /// first removes all data on the phone. The database changes run in one
@@ -1075,15 +1168,50 @@ class MomentsRepository {
       }
     }
 
-    final srcMoments = await rows('moments', orderBy: 'id');
-    final srcMedia = await rows('media', orderBy: 'moment_id, sort_order, id');
+    final v8 = (await source.rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'",
+    )).isNotEmpty;
+    final srcMoments = [
+      for (final m in await rows('moments', orderBy: 'id'))
+        if ((m['is_unsorted'] ?? 0) == 0) m,
+    ];
+    final List<Map<String, Object?>> srcAssets;
+    final List<Map<String, Object?>> srcItems;
+    final List<Map<String, Object?>> srcAssetTags;
+    if (v8) {
+      srcAssets = await rows('assets', orderBy: 'id');
+      srcItems = await rows('media', orderBy: 'moment_id, sort_order, id');
+      srcAssetTags = await rows('asset_tags');
+    } else {
+      final old = await rows('media', orderBy: 'moment_id, sort_order, id');
+      srcAssets = [
+        for (final m in old)
+          {
+            'id': m['id'],
+            'source': 'app',
+            'type': m['type'],
+            'display_name': m['original_name'],
+            'taken_at': m['captured_at'],
+            'path': m['path'],
+            'created_at': m['created_at'],
+          },
+      ];
+      srcItems = [
+        for (final m in old)
+          if (m['moment_id'] != null || (m['is_draft'] ?? 0) == 1)
+            {...m, 'asset_id': m['id']},
+      ];
+      srcAssetTags = [
+        for (final mt in await rows('media_tags'))
+          {'asset_id': mt['media_id'], 'tag_id': mt['tag_id']},
+      ];
+    }
     final srcTags = await rows('tags');
-    final srcMediaTags = await rows('media_tags');
     final srcStickers = await rows('stickers', orderBy: 'id');
     final srcVoice = await rows('voice_notes', orderBy: 'id');
     final srcSettings = await rows('settings');
 
-    final total = srcMedia.length + srcStickers.length + srcVoice.length;
+    final total = srcAssets.length + srcStickers.length + srcVoice.length;
     var done = 0;
     void step() => onProgress?.call(++done, total);
 
@@ -1105,15 +1233,24 @@ class MomentsRepository {
     await db.transaction((txn) async {
       final index = _ContentIndex();
       if (replace) {
-        for (final table in const ['media', 'stickers', 'voice_notes']) {
-          for (final r in await txn.query(table, columns: ['path'])) {
+        for (final (table, where) in const [
+          ('assets', "source = 'app' AND path IS NOT NULL"),
+          ('stickers', null),
+          ('voice_notes', null),
+        ]) {
+          for (final r in await txn.query(
+            table,
+            columns: ['path'],
+            where: where,
+          )) {
             oldFiles.add(r['path'] as String);
           }
         }
         for (final table in const [
-          'media_tags',
+          'asset_tags',
           'voice_notes',
           'media',
+          'assets',
           'tags',
           'stickers',
           'moments',
@@ -1121,12 +1258,16 @@ class MomentsRepository {
           await txn.delete(table);
         }
       } else {
-        for (final (table, kind) in const [
-          ('media', 'media'),
-          ('stickers', 'stickers'),
-          ('voice_notes', 'voice'),
+        for (final (table, kind, where) in const [
+          ('assets', 'media', "source = 'app' AND path IS NOT NULL"),
+          ('stickers', 'stickers', null),
+          ('voice_notes', 'voice', null),
         ]) {
-          for (final r in await txn.query(table, columns: ['id', 'path'])) {
+          for (final r in await txn.query(
+            table,
+            columns: ['id', 'path'],
+            where: where,
+          )) {
             await index.add(kind, r['id'] as int, r['path'] as String);
           }
         }
@@ -1212,7 +1353,6 @@ class MomentsRepository {
             'lock_first_fail_at': m['lock_first_fail_at'],
             'lock_level': m['lock_level'] ?? 0,
             'lock_until': m['lock_until'],
-            'is_unsorted': m['is_unsorted'] ?? 0,
             'created_at': m['created_at'] ?? _now,
             'updated_at': m['updated_at'] ?? _now,
           });
@@ -1220,63 +1360,85 @@ class MomentsRepository {
         }
       }
 
-      // Media.
-      final mediaMap = <int, int>{};
-      final sortOffset = <int, int>{};
-      for (final m in srcMedia) {
-        final id = m['id'] as int;
+      // Assets: app-owned files only (gallery assets come with phase 6).
+      final assetMap = <int, int>{};
+      for (final a in srcAssets) {
+        final id = a['id'] as int;
         final from = staged('media', id);
-        if (!await File(from).exists()) {
+        if (a['source'] != 'app' || !await File(from).exists()) {
           step();
           continue;
         }
         final same = await index.find('media', from);
         if (same != null) {
-          mediaMap[id] = same;
+          assetMap[id] = same;
         } else {
-          final srcMoment = m['moment_id'] as int?;
-          var momentId = srcMoment == null ? null : momentMap[srcMoment];
-          if (momentId == null && (m['is_draft'] ?? 0) == 0) {
-            // Kept from a deleted moment in a backup made before v7.
-            momentId = await unsortedMomentId(txn, _now);
-            joined.add(momentId);
-          }
-          var sort = (m['sort_order'] as int?) ?? 0;
-          if (momentId != null && joined.contains(momentId)) {
-            sort += sortOffset[momentId] ??=
-                (Sqflite.firstIntValue(
-                      await txn.rawQuery(
-                        'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
-                        [momentId],
-                      ),
-                    ) ??
-                    -1) +
-                1;
-          }
-          final to = newMediaPath(m['path']);
+          final to = newMediaPath(a['path']);
           moves.add((from, to));
-          mediaMap[id] = await txn.insert('media', {
-            'moment_id': momentId,
-            'type': m['type'],
+          assetMap[id] = await txn.insert('assets', {
+            'source': 'app',
+            'type': a['type'],
+            'mime': a['mime'],
+            'display_name': a['display_name'],
+            'taken_at': a['taken_at'] ?? _now,
+            'size': await File(from).length(),
             'path': to,
-            'original_name': m['original_name'],
-            'captured_at': m['captured_at'] ?? _now,
-            'created_at': m['created_at'] ?? _now,
-            'is_draft': momentId == null ? (m['is_draft'] ?? 0) : 0,
-            'sort_order': sort,
+            'created_at': a['created_at'] ?? _now,
           });
-          addedItems++;
         }
         step();
       }
-      for (final mt in srcMediaTags) {
-        final mediaId = mediaMap[mt['media_id']];
-        final tagId = tagMap[mt['tag_id']];
-        if (mediaId == null || tagId == null) continue;
-        await txn.insert('media_tags', {
-          'media_id': mediaId,
+      for (final at in srcAssetTags) {
+        final assetId = assetMap[at['asset_id']];
+        final tagId = tagMap[at['tag_id']];
+        if (assetId == null || tagId == null) continue;
+        await txn.insert('asset_tags', {
+          'asset_id': assetId,
           'tag_id': tagId,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      // Moment items (and draft items).
+      final mediaMap = <int, int>{};
+      final sortOffset = <int, int>{};
+      for (final m in srcItems) {
+        final assetId = assetMap[m['asset_id']];
+        if (assetId == null) continue;
+        final srcMoment = m['moment_id'] as int?;
+        final momentId = srcMoment == null ? null : momentMap[srcMoment];
+        if (srcMoment != null && momentId == null) continue;
+        if (momentId != null) {
+          final existing = await txn.query(
+            'media',
+            columns: ['id'],
+            where: 'moment_id = ? AND asset_id = ?',
+            whereArgs: [momentId, assetId],
+          );
+          if (existing.isNotEmpty) {
+            mediaMap[m['id'] as int] = existing.first['id'] as int;
+            continue;
+          }
+        }
+        var sort = (m['sort_order'] as int?) ?? 0;
+        if (momentId != null && joined.contains(momentId)) {
+          sort += sortOffset[momentId] ??=
+              (Sqflite.firstIntValue(
+                    await txn.rawQuery(
+                      'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+                      [momentId],
+                    ),
+                  ) ??
+                  -1) +
+              1;
+        }
+        mediaMap[m['id'] as int] = await txn.insert('media', {
+          'moment_id': momentId,
+          'asset_id': assetId,
+          'is_draft': momentId == null ? 1 : 0,
+          'sort_order': sort,
+          'created_at': m['created_at'] ?? _now,
+        });
+        addedItems++;
       }
 
       // Voice notes.
@@ -1336,17 +1498,7 @@ class MomentsRepository {
           where: 'id = ?',
           whereArgs: [localId],
         );
-      }
-      final restored = momentMap.values.toSet().join(',');
-      if (restored.isNotEmpty) {
-        await txn.rawUpdate(
-          '''
-          UPDATE moments SET cover_media_id =
-            (SELECT id FROM media WHERE moment_id = moments.id
-             ORDER BY (type = 'photo') DESC, sort_order LIMIT 1)
-          WHERE id IN ($restored) AND (cover_media_id IS NULL
-             OR cover_media_id NOT IN (SELECT id FROM media WHERE moment_id = moments.id))''',
-        );
+        await _fixCover(txn, localId);
       }
 
       // Preferences the phone does not have yet (not the backup bookkeeping).
@@ -1375,7 +1527,7 @@ class MomentsRepository {
     _changed();
     return ImportResult(
       moments: srcMoments.length,
-      items: srcMedia.length,
+      items: srcItems.where((m) => m['moment_id'] != null).length,
       addedMoments: addedMoments,
       addedItems: addedItems,
     );
@@ -1485,6 +1637,26 @@ String? remapNotesJson(
   }
   map['elements'] = out;
   return jsonEncode(map);
+}
+
+/// Points diary page photo elements at other moment items: every `mediaId`
+/// found in [map] is replaced, everything else is kept as it is.
+String? remapMediaIdsJson(String? json, Map<int, int> map) {
+  if (json == null || json.isEmpty || map.isEmpty) return json;
+  final Map<String, Object?> data;
+  try {
+    data = jsonDecode(json) as Map<String, Object?>;
+  } on FormatException {
+    return json;
+  }
+  data['elements'] = [
+    for (final raw in (data['elements'] as List? ?? const []))
+      {
+        ...Map<String, Object?>.from(raw as Map),
+        if (map[raw['mediaId']] != null) 'mediaId': map[raw['mediaId']],
+      },
+  ];
+  return jsonEncode(data);
 }
 
 /// Appends the diary page elements of [from] below those of [into].

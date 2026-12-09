@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../app.dart';
 import '../../theme.dart';
+import '../moment/delete_moment.dart';
 import 'media_tags_sheet.dart';
 
 /// Full-screen swipeable viewer for photos and videos.
@@ -47,26 +48,11 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     showAppMessage('Moment cover updated');
   }
 
-  Future<void> _delete() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this item?'),
-        content: const Text('The file will be deleted from the app.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await MomentsRepository.instance.deleteMedia(_items[_index]);
+  /// Removes the current item from its moment (spec 022); it stays in
+  /// Gallery with its tags.
+  Future<void> _removeFromMoment() async {
+    if (!await confirmRemoveFromMoment(context, 1)) return;
+    await MomentsRepository.instance.removeFromMoment([_items[_index]]);
     if (!mounted) return;
     setState(() {
       _items.removeAt(_index);
@@ -95,18 +81,22 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                 onPressed: () => showMediaTagsSheet(context, _current!.id),
                 icon: const Icon(Icons.sell_outlined),
               ),
-            if (_current != null)
+            // Both actions need the item's moment (spec 022).
+            if (_current?.momentId != null)
               PopupMenuButton<String>(
                 tooltip: 'More',
-                onSelected: (v) => v == 'cover' ? _setCover() : _delete(),
+                onSelected: (v) =>
+                    v == 'cover' ? _setCover() : _removeFromMoment(),
                 itemBuilder: (_) => [
-                  if (_current!.momentId != null &&
-                      _current!.type == MediaType.photo)
+                  if (_current!.type == MediaType.photo)
                     const PopupMenuItem(
                       value: 'cover',
                       child: Text('Set as cover'),
                     ),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('Remove from moment'),
+                  ),
                 ],
               ),
           ],

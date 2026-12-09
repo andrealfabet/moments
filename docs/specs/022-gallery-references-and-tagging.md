@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-09 |
-| Status | Design approved, docs done — code not started |
+| Status | In progress — phase 1 done (code, `flutter analyze` clean; tests via CI) |
 | Requirement | FR-01, FR-02, FR-05, FR-06, FR-07, FR-08, FR-09a, FR-12 |
 | Feedback | F-29 |
 | Supersedes | Spec 021 (Unsorted moment) |
@@ -267,7 +267,7 @@ In `MainActivity.kt`, same pattern as `moments/backup_documents` (work on a back
 
 ## Implementation phases
 Each phase is one commit. Per phase: `dart format`, `flutter analyze` locally; tests and APK in CI.
-1. Schema v8 + repository on assets (tags on assets, multi-moment items) + migration of the database rows; Unsorted dissolved; tests.
+1. Schema v8 + repository on assets (tags on assets, multi-moment items) + migration of the database rows; Unsorted dissolved; tests. **Done 2026-12-09.** Notes: the old `media` ids become the asset ids, so `media/<id>` backup entries stay valid; `importBackup` reads v7 and v8 backup databases; deleting a moment and removing items now keep the photos (dialogs and the PIN-lockout notice say so); Tag detail shows a last group "Gallery — Not in a moment" (items in no moment or only in locked moments; their item id is the negative asset id, and the viewer hides moment actions for them). Until phase 3, app-owned photos that leave every moment stay in the app folder and are visible only through Tag detail.
 2. Platform channel `moments/gallery` + permission + full / incremental sync + deletion handling (missing items, tag clean-up, snackbar).
 3. Capture to `DCIM/Camera` + in-app picker + one-time file move to `Pictures/moments`.
 4. Home Gallery tab: Days / Months / Tags / Albums, sort, select, bulk tag sheet, viewer panel, Tag detail Gallery group; Tags tab removed.
