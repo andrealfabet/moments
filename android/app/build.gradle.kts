@@ -1,8 +1,23 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing (spec 019). CI passes the key through environment variables
+// (from GitHub Secrets); a local build may use android/key.properties instead.
+// Neither the keystore nor its passwords are ever committed.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(env: String, key: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keyProperties.getProperty(key)
+
+val releaseStoreFile = signingValue("MOMENTS_KEYSTORE_PATH", "storeFile")
 
 android {
     namespace = "com.momentsdiary.moments"
@@ -30,11 +45,28 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("MOMENTS_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("MOMENTS_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("MOMENTS_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // The same release key for every build, so a new APK installs over
+            // the old one and keeps the data. Without a key (e.g. a pull request
+            // from a fork) the build falls back to the debug key.
+            signingConfig = if (releaseStoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("moments: no release key configured, signing with the debug key")
+                signingConfigs.getByName("debug")
+            }
             // Lightweight: strip unused code and resources.
             isMinifyEnabled = true
             isShrinkResources = true

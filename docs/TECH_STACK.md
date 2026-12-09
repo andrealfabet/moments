@@ -157,6 +157,7 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 | `minSdk` | **26** (Android 8.0) | Full vector adaptive icon without PNG; reaches >95% of active devices |
 | `targetSdk` / `compileSdk` | Flutter default | Follows the latest SDK |
 | Release | `isMinifyEnabled = true`, `isShrinkResources = true` | Small APK size (NFR-11) |
+| Signing | One release key (RSA 4096, alias `moments`) from GitHub Secrets / `android/key.properties`; debug key only as fallback (spec 019) | Updates install over the old app and keep the data |
 | Distribution | App Bundle (`.aab`) → split per ABI automatically by the Play Store | Small download |
 
 ### 6.1 Permissions

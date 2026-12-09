@@ -23,6 +23,7 @@ One document per work task. Numbered sequentially.
 | [016](016-tag-filter-multiselect.md) | Moment detail: tag filter, multi-select delete | Done (build & tests via CI) |
 | [017](017-black-hole-animation.md) | Black-hole delete animation | Done (build & tests via CI) |
 | [018](018-phone-camera-capture.md) | Capture with the phone's camera app (in-app camera removed) | Done (build & tests via CI) |
+| [019](019-release-signing.md) | Release signing key (updates keep the data) | Done (active once secrets are set) |
 
 ## Template
 ```markdown
