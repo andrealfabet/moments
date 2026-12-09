@@ -19,6 +19,7 @@ import '../moment/new_moment_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
 import '../tag/tag_detail_screen.dart';
+import 'gallery_move_screen.dart';
 import 'note_color_sheet.dart';
 import 'note_colors.dart';
 
@@ -60,6 +61,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // (spec 022), also one that happened before it was built.
     GallerySync.instance.lastDeletion.addListener(_showGalleryDeletion);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showGalleryDeletion());
+    // One-time move of app copies into the phone's gallery (spec 022).
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => runGalleryMoveIfNeeded(context),
+    );
   }
 
   /// One snackbar per sync that removed items from the gallery (spec 022).
@@ -624,6 +629,7 @@ class _MomentTile extends StatelessWidget {
                   : MediaThumb(
                       path: summary.coverPath,
                       type: summary.coverType,
+                      storeId: summary.coverStoreId,
                       radius: 12,
                     ),
             ),
@@ -973,6 +979,7 @@ class _TagGrid extends StatelessWidget {
                     child: MediaThumb(
                       path: tag.coverPath,
                       type: tag.coverType,
+                      storeId: tag.coverStoreId,
                       radius: 12,
                     ),
                   ),

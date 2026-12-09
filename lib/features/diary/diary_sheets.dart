@@ -122,6 +122,7 @@ Future<MediaItem?> showPhotoPickSheet(
                   child: MediaThumb(
                     path: photos[i].path,
                     type: photos[i].type,
+                    storeId: photos[i].storeId,
                     radius: 4,
                   ),
                 ),

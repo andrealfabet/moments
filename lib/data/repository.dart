@@ -381,7 +381,8 @@ class MomentsRepository {
       '''
       SELECT mo.*,
         (SELECT COUNT(*) FROM media WHERE moment_id = mo.id) AS media_count,
-        ca.path AS cover_path, ca.type AS cover_type
+        ca.path AS cover_path, ca.type AS cover_type,
+        ca.store_id AS cover_store_id
       FROM moments mo
       LEFT JOIN media c ON c.id = mo.cover_media_id
       LEFT JOIN assets ca ON ca.id = c.asset_id
@@ -398,6 +399,7 @@ class MomentsRepository {
           coverType: r['cover_type'] == null
               ? null
               : MediaType.fromName(r['cover_type'] as String),
+          coverStoreId: r['cover_store_id'] as int?,
         ),
     ];
   }
@@ -415,7 +417,8 @@ class MomentsRepository {
       '''
       SELECT t.name, COUNT(at.asset_id) AS media_count,
         (SELECT a2.path $cover) AS cover_path,
-        (SELECT a2.type $cover) AS cover_type
+        (SELECT a2.type $cover) AS cover_type,
+        (SELECT a2.store_id $cover) AS cover_store_id
       FROM tags t
       JOIN asset_tags at ON at.tag_id = t.id
       ${q.isEmpty ? '' : r"WHERE t.name LIKE ? ESCAPE '\'"}
@@ -432,6 +435,7 @@ class MomentsRepository {
             coverType: r['cover_type'] == null
                 ? null
                 : MediaType.fromName(r['cover_type'] as String),
+            coverStoreId: r['cover_store_id'] as int?,
           ),
         )
         .toList();
@@ -1195,6 +1199,253 @@ class MomentsRepository {
     });
     if (!result.isEmpty) _changed();
     return result;
+  }
+
+  /// Albums of the phone's gallery, biggest first, each with its latest item
+  /// as cover (spec 022).
+  Future<List<GalleryAlbum>> galleryAlbums() async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT a.album AS name, COUNT(*) AS count, MAX(a.taken_at) AS latest
+      FROM assets a
+      WHERE a.source = 'gallery' AND a.missing_since IS NULL
+        AND a.album IS NOT NULL
+      GROUP BY a.album ORDER BY count DESC, a.album''');
+    final albums = <GalleryAlbum>[];
+    for (final r in rows) {
+      final cover = await db.query(
+        'assets',
+        where: "source = 'gallery' AND missing_since IS NULL AND album = ?",
+        whereArgs: [r['name']],
+        orderBy: 'taken_at DESC, id DESC',
+        limit: 1,
+      );
+      albums.add(
+        GalleryAlbum(
+          name: r['name'] as String,
+          count: r['count'] as int,
+          cover: cover.isEmpty ? null : Asset.fromRow(cover.first),
+        ),
+      );
+    }
+    return albums;
+  }
+
+  /// Photos and videos of the phone's gallery (not missing), newest first;
+  /// with [album], only that album.
+  Future<List<Asset>> galleryAssets({
+    String? album,
+    int offset = 0,
+    int limit = 200,
+  }) async {
+    final db = await _database;
+    final rows = await db.query(
+      'assets',
+      where:
+          "source = 'gallery' AND missing_since IS NULL"
+          '${album == null ? '' : ' AND album = ?'}',
+      whereArgs: album == null ? null : [album],
+      orderBy: 'taken_at DESC, id DESC',
+      limit: limit,
+      offset: offset,
+    );
+    return rows.map(Asset.fromRow).toList();
+  }
+
+  /// Adds the given assets to the capture draft (those already in it are
+  /// skipped) and returns the new draft items.
+  Future<List<MediaItem>> addDraftAssets(List<int> assetIds) async {
+    if (assetIds.isEmpty) return const [];
+    final db = await _database;
+    final ids = await db.transaction((txn) async {
+      final inDraft = {
+        for (final r in await txn.query(
+          'media',
+          columns: ['asset_id'],
+          where: 'is_draft = 1',
+        ))
+          r['asset_id'] as int,
+      };
+      final now = _now;
+      return [
+        for (final assetId in assetIds)
+          if (inDraft.add(assetId))
+            await txn.insert('media', {
+              'asset_id': assetId,
+              'is_draft': 1,
+              'created_at': now,
+            }),
+      ];
+    });
+    if (ids.isEmpty) return const [];
+    _changed();
+    final rows = await db.rawQuery(
+      'SELECT $mediaItemColumns FROM media m '
+      'JOIN assets a ON a.id = m.asset_id '
+      'WHERE m.id IN (${ids.join(',')}) ORDER BY m.created_at, m.id',
+    );
+    return rows.map(MediaItem.fromRow).toList();
+  }
+
+  Future<int?> assetIdOfStoreId(int storeId) async {
+    final db = await _database;
+    final rows = await db.query(
+      'assets',
+      columns: ['id'],
+      where: 'store_id = ?',
+      whereArgs: [storeId],
+    );
+    return rows.isEmpty ? null : rows.first['id'] as int;
+  }
+
+  /// App-owned photos and videos that still have to move into the phone's
+  /// gallery (spec 022, one-time move), oldest first.
+  Future<List<Asset>> appAssetsToMove() async {
+    final db = await _database;
+    final rows = await db.query(
+      'assets',
+      where:
+          "source = 'app' AND type IN ('photo', 'video') AND path IS NOT NULL "
+          'AND missing_since IS NULL',
+      orderBy: 'taken_at, id',
+    );
+    return rows.map(Asset.fromRow).toList();
+  }
+
+  /// Marks an asset whose file is gone as missing (it shows as a Missing
+  /// tile in its moments and loses its tags, like a photo deleted from the
+  /// gallery). An asset in no moment is removed.
+  Future<void> markAssetMissing(int assetId) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'asset_tags',
+        where: 'asset_id = ?',
+        whereArgs: [assetId],
+      );
+      await txn.delete(
+        'media',
+        where: 'asset_id = ? AND is_draft = 1',
+        whereArgs: [assetId],
+      );
+      final used = await txn.query(
+        'media',
+        columns: ['moment_id'],
+        where: 'asset_id = ?',
+        whereArgs: [assetId],
+      );
+      if (used.isEmpty) {
+        await txn.delete('assets', where: 'id = ?', whereArgs: [assetId]);
+      } else {
+        await txn.update(
+          'assets',
+          {'missing_since': _now},
+          where: 'id = ?',
+          whereArgs: [assetId],
+        );
+        for (final r in used) {
+          final m = r['moment_id'] as int?;
+          if (m == null) continue;
+          await txn.rawUpdate(
+            'UPDATE moments SET cover_media_id = NULL WHERE id = ? AND '
+            'cover_media_id IN (SELECT id FROM media WHERE asset_id = ?)',
+            [m, assetId],
+          );
+          await _fixCover(txn, m);
+        }
+      }
+      await _deleteUnusedTags(txn);
+    });
+    _changed();
+  }
+
+  /// A gallery item in [folder] (e.g. `Pictures/moments`) with this file
+  /// name and size that no moment or tag uses yet — the copy an interrupted
+  /// one-time move already saved (spec 022).
+  Future<GalleryRow?> galleryRowLike({
+    required String name,
+    required int size,
+    required String folder,
+  }) async {
+    final db = await _database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT a.* FROM assets a
+      WHERE a.source = 'gallery' AND a.display_name = ? AND a.size = ?
+        AND a.relative_path LIKE ? AND a.missing_since IS NULL
+        AND NOT EXISTS (SELECT 1 FROM media m WHERE m.asset_id = a.id)
+        AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id)
+      LIMIT 1''',
+      [name, size, '$folder%'],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return GalleryRow(
+      id: r['store_id'] as int,
+      type: MediaType.fromName(r['type'] as String),
+      takenAt: r['taken_at'] as int,
+      modified: r['date_modified'] as int? ?? 0,
+      size: r['size'] as int? ?? 0,
+      mime: r['mime'] as String?,
+      name: r['display_name'] as String?,
+      album: r['album'] as String?,
+      relativePath: r['relative_path'] as String?,
+    );
+  }
+
+  /// Turns an app-owned asset into the gallery item [row] it was moved to,
+  /// keeping its id, tags and moment items. If the sync already indexed the
+  /// same gallery item as a separate asset, that copy's tags and items are
+  /// moved over and it is removed.
+  Future<void> convertAppAssetToGallery(int assetId, GalleryRow row) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      final other = await txn.query(
+        'assets',
+        columns: ['id'],
+        where: 'store_id = ? AND id != ?',
+        whereArgs: [row.id, assetId],
+      );
+      for (final o in other) {
+        final otherId = o['id'] as int;
+        await txn.rawInsert(
+          'INSERT OR IGNORE INTO asset_tags (asset_id, tag_id) '
+          'SELECT ?, tag_id FROM asset_tags WHERE asset_id = ?',
+          [assetId, otherId],
+        );
+        await txn.rawUpdate(
+          'UPDATE OR IGNORE media SET asset_id = ? WHERE asset_id = ?',
+          [assetId, otherId],
+        );
+        await txn.delete('assets', where: 'id = ?', whereArgs: [otherId]);
+      }
+      await txn.update(
+        'assets',
+        {
+          'source': 'gallery',
+          'store_id': row.id,
+          'mime': row.mime,
+          'display_name': row.name,
+          'album': row.album,
+          'relative_path': row.relativePath,
+          'date_modified': row.modified,
+          'size': row.size,
+          'path': null,
+          'missing_since': null,
+        },
+        where: 'id = ?',
+        whereArgs: [assetId],
+      );
+      // A merged duplicate's item may have been the cover.
+      for (final r in await txn.rawQuery(
+        'SELECT DISTINCT moment_id FROM media WHERE asset_id = ? '
+        'AND moment_id IS NOT NULL',
+        [assetId],
+      )) {
+        await _fixCover(txn, r['moment_id'] as int);
+      }
+    });
+    _changed();
   }
 
   /// Items of a moment whose photo was deleted from the gallery.

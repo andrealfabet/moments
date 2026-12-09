@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/gallery/media_source.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -226,7 +228,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
         .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;
-    final aspect = await imageAspect(picked.path);
+    final aspect = await imageAspect(mediaItemImage(picked, px: 64));
     if (!mounted) return;
     final e = PageElement(
       id: PageElement.newId(),
@@ -263,9 +265,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       final photo = await showPhotoPickSheet(context, photos);
       if (!mounted || photo == null) return;
       final created = await Navigator.of(context).push<CustomSticker>(
-        MaterialPageRoute(
-          builder: (_) => StickerCutoutScreen(photoPath: photo.path),
-        ),
+        MaterialPageRoute(builder: (_) => StickerCutoutScreen(photo: photo)),
       );
       if (!mounted || created == null) return;
       _setCustomStickers(await _repo.customStickers());
@@ -283,7 +283,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       aspect = builtinStickerById[ref.substring(2)]?.aspect ?? 1;
     } else {
       final path = _customStickers[int.tryParse(ref.substring(2))];
-      if (path != null) aspect = await imageAspect(path);
+      if (path != null) aspect = await imageAspect(FileImage(File(path)));
     }
     if (!mounted) return;
     final e = PageElement(

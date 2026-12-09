@@ -52,6 +52,7 @@ class MediaGrid extends StatelessWidget {
         final thumb = MediaThumb(
           path: item.path,
           type: item.type,
+          storeId: item.storeId,
           radius: 4,
           missing: item.missing,
         );

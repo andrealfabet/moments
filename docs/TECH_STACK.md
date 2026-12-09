@@ -18,7 +18,7 @@ This document describes the technologies used, the reasons for them, and the pro
 | Platform | **Android** (first release), **iOS** (prepared, to follow) |
 | UI kit | `material_ui` (Material 3, split out of the SDK since Flutter 3.47) with a custom theme |
 | Local database | **SQLite** via `sqflite` (plain SQL, no code generation) |
-| File storage | Photos/videos: **references** to the phone's gallery (MediaStore), no copies (spec 022, planned); app private directory (`path_provider`) for voice notes, stickers and legacy files |
+| File storage | Photos/videos: **references** to the phone's gallery (MediaStore), no copies (spec 022); app private directory (`path_provider`) for voice notes, stickers and legacy files |
 | State management | Flutter's built-in `ChangeNotifier` / `ValueNotifier` + `ListenableBuilder` — no extra library |
 | Navigation | Built-in `Navigator` (imperative, `MaterialPageRoute`) |
 | Font | Space Grotesk (headings, bundled, variable 134 KB) + system font (Roboto) for body text |
@@ -63,7 +63,7 @@ flutter run            # to a connected Android phone/emulator
 | Package | Version | Function | Why chosen |
 |---|---|---|---|
 | `material_ui` | ^1.1.0 (lock 1.13.0) | Material 3 components | Official Flutter package |
-| `image_picker` | ^1.2.4 | Take photos/videos with the phone's camera app | Official plugin; camera app via `ACTION_IMAGE_CAPTURE` / `ACTION_VIDEO_CAPTURE` (spec 018) → no camera permission needed. Gallery picking moves to the in-app picker over the local gallery index (spec 022, planned; until then the system Photo Picker is used) |
+| `image_picker` | ^1.2.4 | Take photos/videos with the phone's camera app | Official plugin; camera app via `ACTION_IMAGE_CAPTURE` / `ACTION_VIDEO_CAPTURE` (spec 018) → no camera permission needed. Gallery picking uses the in-app picker over the local gallery index (spec 022), not the system Photo Picker |
 | `sqflite` | ^2.4.6 | SQLite database | Lightweight, mature, no build_runner |
 | `path_provider` | ^2.1.6 | App documents directory location | Official plugin |
 | `path` | ^1.9.1 | File path utilities | Official Dart package |
@@ -79,7 +79,7 @@ flutter run            # to a connected Android phone/emulator
 
 Dev: `flutter_test`, `flutter_lints` ^6.0.0, `sqflite_common_ffi` ^2.4.7 (SQLite on the test machine, spec 021).
 
-Gallery access (spec 022, planned): **no new package** — own platform channel `moments/gallery` in `MainActivity.kt` (section 6). `photo_manager` was considered and rejected for size (it adds Glide and more than needed).
+Gallery access (spec 022): **no new package** — own platform channel `moments/gallery` in `MainActivity.kt` (section 6). `photo_manager` was considered and rejected for size (it adds Glide and more than needed).
 
 ### 3.2 Planned (next phases)
 | Package (candidate) | For | Requirement |
@@ -134,7 +134,7 @@ lib/
 ├── stickers/             # self-made sticker PNGs (cutout)
 └── media/                # voice notes + legacy `file` items (unique timestamp-based names)
 ```
-- **Photos and videos are no longer stored in `media/`** (spec 022, planned): moments keeps only a reference to the phone's gallery (MediaStore `_ID` in `assets.store_id`).
+- **Photos and videos are no longer stored in `media/`** (spec 022): moments keeps only a reference to the phone's gallery (MediaStore `_ID` in `assets.store_id`).
   - Camera files (returned by the phone's camera app into the app cache) are inserted into the gallery at `DCIM/Camera`, then the cache file is deleted; the draft stores the asset. A shot returned after Android stopped the app is recovered on the next start (`retrieveLostData`).
   - Gallery picks (Capture › Gallery, moment "Add media") reference the existing gallery item — nothing is copied.
   - Old app copies in `media/` are **moved once** into the gallery album `Pictures/moments` on upgrade (resumable job, the app file is deleted after the move is verified).

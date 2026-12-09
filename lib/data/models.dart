@@ -117,12 +117,16 @@ class MomentSummary {
     required this.mediaCount,
     this.coverPath,
     this.coverType,
+    this.coverStoreId,
   });
 
   final Moment moment;
   final int mediaCount;
   final String? coverPath;
   final MediaType? coverType;
+
+  /// MediaStore id when the cover is a gallery photo (spec 022).
+  final int? coverStoreId;
 }
 
 /// Row for the "Group by Tag" list.
@@ -132,12 +136,64 @@ class TagSummary {
     required this.mediaCount,
     this.coverPath,
     this.coverType,
+    this.coverStoreId,
   });
 
   final String name;
   final int mediaCount;
   final String? coverPath;
   final MediaType? coverType;
+
+  /// MediaStore id when the cover is a gallery photo (spec 022).
+  final int? coverStoreId;
+}
+
+/// A photo or video in the local index (spec 022): a gallery item, or an
+/// app-owned file that has not moved into the gallery yet.
+class Asset {
+  const Asset({
+    required this.id,
+    required this.type,
+    required this.takenAt,
+    this.storeId,
+    this.album,
+    this.displayName,
+    this.path = '',
+    this.missing = false,
+  });
+
+  final int id;
+  final MediaType type;
+  final int takenAt;
+
+  /// MediaStore id of a gallery item.
+  final int? storeId;
+  final String? album;
+  final String? displayName;
+
+  /// File of an app-owned asset; empty for gallery items.
+  final String path;
+  final bool missing;
+
+  factory Asset.fromRow(Map<String, Object?> r) => Asset(
+    id: r['id'] as int,
+    type: MediaType.fromName(r['type'] as String),
+    takenAt: r['taken_at'] as int,
+    storeId: r['store_id'] as int?,
+    album: r['album'] as String?,
+    displayName: r['display_name'] as String?,
+    path: r['path'] as String? ?? '',
+    missing: r['missing_since'] != null,
+  );
+}
+
+/// A folder of the phone's gallery (e.g. "Camera", "WhatsApp Images").
+class GalleryAlbum {
+  const GalleryAlbum({required this.name, required this.count, this.cover});
+
+  final String name;
+  final int count;
+  final Asset? cover;
 }
 
 /// Media of one moment inside a tag view. [moment] is `null` for the last

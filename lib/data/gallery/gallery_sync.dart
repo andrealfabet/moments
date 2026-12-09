@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../models.dart';
 import '../repository.dart';
 import 'gallery_channel.dart';
+import 'media_source.dart';
 
 /// Keeps the local gallery index in step with the phone's gallery (spec 022).
 ///
@@ -19,7 +20,7 @@ class GallerySync {
 
   static final GallerySync instance = GallerySync(
     MomentsRepository.instance,
-    AndroidGalleryChannel(),
+    galleryChannel,
   );
 
   static const _pageSize = 500;

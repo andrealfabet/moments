@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/gallery/media_source.dart';
 import '../../data/models.dart';
 import '../../theme.dart';
 import 'openmoji.dart';
@@ -89,10 +90,10 @@ class PageElementView extends StatelessWidget {
         final target = ((size.width * dpr) / 160).ceil() * 160;
         final image = media == null
             ? _PhotoSlot(size: size)
-            : Image.file(
-                File(media!.path),
+            : Image(
+                // An app file or a photo of the phone's gallery (spec 022).
+                image: mediaItemImage(media!, px: target),
                 fit: BoxFit.cover,
-                cacheWidth: target,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) =>
                     const ColoredBox(color: Color(0xFFE7E5E0)),
@@ -119,12 +120,13 @@ class PageElementView extends StatelessWidget {
   }
 }
 
-/// Reads the aspect ratio (height / width) of an image file cheaply by
-/// decoding a tiny version.
-Future<double> imageAspect(String path) {
+/// Reads the aspect ratio (height / width) of an image cheaply by decoding a
+/// tiny version. [image] is a sticker file (`FileImage`) or a photo of a
+/// moment (`mediaItemImage(item, px: 64)`, app file or gallery, spec 022).
+Future<double> imageAspect(ImageProvider image) {
   final completer = Completer<double>();
   final stream = ResizeImage(
-    FileImage(File(path)),
+    image,
     width: 32,
   ).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;

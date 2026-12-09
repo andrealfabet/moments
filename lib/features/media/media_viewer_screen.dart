@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/gallery/media_source.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../app.dart';
@@ -108,11 +109,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
           itemBuilder: (context, i) {
             final item = _items[i];
             return switch (item.type) {
-              MediaType.photo => _PhotoPage(path: item.path),
-              MediaType.video => _VideoPage(
-                key: ValueKey(item.id),
-                path: item.path,
-              ),
+              MediaType.photo => _PhotoPage(item: item),
+              MediaType.video => _VideoPage(key: ValueKey(item.id), item: item),
               MediaType.file => _FilePage(name: item.originalName ?? 'File'),
             };
           },
@@ -123,9 +121,10 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 }
 
 class _PhotoPage extends StatelessWidget {
-  const _PhotoPage({required this.path});
+  const _PhotoPage({required this.item});
 
-  final String path;
+  /// An app file or a photo of the phone's gallery (spec 022).
+  final MediaItem item;
 
   @override
   Widget build(BuildContext context) {
@@ -134,11 +133,20 @@ class _PhotoPage extends StatelessWidget {
     return InteractiveViewer(
       maxScale: 5,
       child: Center(
-        child: Image.file(
-          File(path),
-          fit: BoxFit.contain,
+        child: Image(
           // 2x screen width keeps zoom sharp without full-res decoding.
-          cacheWidth: (size.width * dpr * 2).round(),
+          image: ResizeImage.resizeIfNeeded(
+            (size.width * dpr * 2).round(),
+            null,
+            mediaItemImage(item),
+          ),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white70,
+            size: 48,
+          ),
         ),
       ),
     );
@@ -146,26 +154,50 @@ class _PhotoPage extends StatelessWidget {
 }
 
 class _VideoPage extends StatefulWidget {
-  const _VideoPage({super.key, required this.path});
+  const _VideoPage({super.key, required this.item});
 
-  final String path;
+  /// An app file or a video of the phone's gallery (spec 022).
+  final MediaItem item;
 
   @override
   State<_VideoPage> createState() => _VideoPageState();
 }
 
 class _VideoPageState extends State<_VideoPage> {
-  late final VideoPlayerController _video = VideoPlayerController.file(
-    File(widget.path),
-  );
+  VideoPlayerController? _controller;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _video.initialize().then((_) {
+    _open();
+  }
+
+  /// Plays app files from their path and gallery videos from their
+  /// `content://` uri (spec 022).
+  Future<void> _open() async {
+    final item = widget.item;
+    try {
+      final uri = await mediaVideoUri(
+        path: item.path,
+        storeId: item.storeId,
+        type: item.type,
+      );
+      if (!mounted) return;
+      if (uri == null) {
+        setState(() => _failed = true);
+        return;
+      }
+      final video = uri.scheme == 'file'
+          ? VideoPlayerController.file(File.fromUri(uri))
+          : VideoPlayerController.contentUri(uri);
+      _controller = video;
+      video.addListener(_onTick);
+      await video.initialize();
       if (mounted) setState(() {});
-    });
-    _video.addListener(_onTick);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   void _onTick() {
@@ -174,27 +206,37 @@ class _VideoPageState extends State<_VideoPage> {
 
   @override
   void dispose() {
-    _video.removeListener(_onTick);
-    _video.dispose();
+    _controller?.removeListener(_onTick);
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_video.value.isInitialized) {
+    final video = _controller;
+    if (_failed) {
+      return const Center(
+        child: Icon(
+          Icons.videocam_off_outlined,
+          color: Colors.white70,
+          size: 48,
+        ),
+      );
+    }
+    if (video == null || !video.value.isInitialized) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.white54),
       );
     }
-    final playing = _video.value.isPlaying;
+    final playing = video.value.isPlaying;
     return GestureDetector(
-      onTap: () => playing ? _video.pause() : _video.play(),
+      onTap: () => playing ? video.pause() : video.play(),
       child: Stack(
         alignment: Alignment.center,
         children: [
           AspectRatio(
-            aspectRatio: _video.value.aspectRatio,
-            child: VideoPlayer(_video),
+            aspectRatio: video.value.aspectRatio,
+            child: VideoPlayer(video),
           ),
           if (!playing)
             Semantics(
@@ -219,7 +261,7 @@ class _VideoPageState extends State<_VideoPage> {
             right: 16,
             bottom: 24,
             child: VideoProgressIndicator(
-              _video,
+              video,
               allowScrubbing: true,
               colors: const VideoProgressColors(
                 playedColor: AppColors.accent,
