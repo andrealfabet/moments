@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-09 |
 | Applies to | Every change to the app, docs or design, by anyone (people or AI agents) |
 
 These rules keep the **design canvas**, the **docs** and the **code** telling the same story.
@@ -33,7 +33,7 @@ Every change that comes from feedback (bug report, design comment, new idea) goe
    - `docs/TECH_STACK.md` — when dependencies, schema, permissions, tools or conventions change.
 4. **Code.** Implement exactly what the approved design and docs say.
 5. **Sync back.** Update the design boards and docs to match what shipped. **The canvas shows the latest version only:** when a proposal is implemented, turn its boards into the current design (drop "Proposal" labels) and **delete boards that are outdated** (old options, "before" states, superseded palettes). History lives in git, specs and FEEDBACK.md — not on the canvas.
-6. **Verify & commit** (see sections 4 and 5).
+6. **Verify & commit** on the task's branch, then open a pull request (see sections 4 and 5).
 
 Exceptions — pure bug fixes with no visible change (crash, failing test, build config) skip steps 1–2 but still update the spec's "Fix history" (step 3).
 
@@ -46,19 +46,38 @@ Exceptions — pure bug fixes with no visible change (crash, failing test, build
 - [ ] `docs/TECH_STACK.md` updated if needed.
 - [ ] `dart format lib test` and `flutter analyze` clean.
 - [ ] Tests added/updated for logic (they run in CI).
-- [ ] One commit for the task.
+- [ ] Work committed on its own branch (one commit per task or phase) and a pull request opened to `main`.
+- [ ] CI green on the pull request; the owner approves and merges.
 
 ## 4. Verification
 
 - Local machine: `dart format` and `flutter analyze` only (company App Control blocks Flutter engine executables).
 - CI (GitHub Actions, `.github/workflows/android.yml`): analyze, tests and release APK build on every push to `main`.
+- CI also runs on every pull request (and every push to it).
 - A task is not considered verified until its CI run is green.
 
-## 5. Git
+## 5. Git — branches and pull requests
 
-- **One commit per task**, message in Conventional-Commit style (`feat:`, `fix:`, `docs:`, `ci:`, `test:`, `chore:`), describing the change only — **no co-author / credit lines**.
-- **Do not push** unless the owner explicitly allows it for that moment; the owner pushes.
-- **Never commit `.env.local`** (it holds the repo URL and a GitHub token). Never put the token in remote URLs, logs or output.
+Every change — new feature, bug fix, docs, CI, anything — goes through its own branch and a pull request. Nothing is committed to `main` directly.
+
+1. **Branch from an up-to-date `main`**, named after the main change:
+   | Kind | Prefix | Example |
+   |---|---|---|
+   | New feature | `feature/` | `feature/gallery-references` |
+   | Bug fix | `fix/` | `fix/backup-restore-crash` |
+   | Docs only | `docs/` | `docs/branch-pr-workflow` |
+   | CI / build | `ci/` | `ci/release-signing` |
+   | Other maintenance | `chore/` | `chore/upgrade-flutter` |
+   Lowercase words joined by `-`, short and descriptive.
+2. **Commit** on the branch: one commit per task (or per phase of a large feature), Conventional-Commit style (`feat:`, `fix:`, `docs:`, `ci:`, `test:`, `chore:`), describing the change only — **no co-author / credit lines**.
+3. **Push the branch** and open a **pull request** to `main`. The agent may push feature branches and create the pull request; it never pushes to `main`.
+   - Title: like a commit subject. Description: what changed, why, how to verify, linked spec / feedback ID.
+   - A large feature built in phases gets one branch and one pull request, opened as a **draft** after the first phase; each phase is pushed to it, and it is marked ready for review when the last phase is done.
+4. **CI must be green** on the pull request.
+5. **The owner reviews, approves and merges.** The agent never merges, never force-pushes a branch someone reviews, and never rewrites `main`.
+6. After the merge: switch back to `main`, pull, delete the local branch, and start the next change from step 1.
+
+- **Never commit `.env.local`** (it holds the repo URL and a GitHub token). Never put the token in remote URLs, logs or output; it may be sent only in an API request header (e.g. to create a pull request).
 
 ## 6. Language
 
