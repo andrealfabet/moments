@@ -29,7 +29,6 @@ class Moment {
     this.notesText,
     this.noteColor,
     this.locked = false,
-    this.isUnsorted = false,
   });
 
   final int id;
@@ -51,10 +50,6 @@ class Moment {
   /// repository.
   final bool locked;
 
-  /// The system moment that holds the items of deleted moments (spec 021):
-  /// no date, diary page, lock, rename or new media.
-  final bool isUnsorted;
-
   factory Moment.fromRow(Map<String, Object?> r) => Moment(
     id: r['id'] as int,
     name: r['name'] as String,
@@ -65,34 +60,53 @@ class Moment {
     notesText: r['notes_text'] as String?,
     noteColor: r['note_color'] as String?,
     locked: r['pin_hash'] != null,
-    isUnsorted: (r['is_unsorted'] as int? ?? 0) == 1,
   );
 }
 
+/// One item in a moment (or the capture draft): a `media` row that points at
+/// an asset (spec 022). Read with `mediaItemColumns` (database.dart).
 class MediaItem {
   const MediaItem({
     required this.id,
+    required this.assetId,
     required this.type,
     required this.path,
     required this.capturedAt,
     this.momentId,
     this.originalName,
+    this.storeId,
+    this.missing = false,
   });
 
+  /// The `media` row (the item in its moment). Diary pages and covers use it.
   final int id;
+
+  /// The photo/video itself; its tags belong to it.
+  final int assetId;
   final MediaType type;
+
+  /// File path of an app-owned asset (empty for gallery assets).
   final String path;
   final int capturedAt;
   final int? momentId;
   final String? originalName;
 
+  /// MediaStore id of a gallery asset.
+  final int? storeId;
+
+  /// Deleted from the phone's gallery; shown as a "Missing" tile.
+  final bool missing;
+
   factory MediaItem.fromRow(Map<String, Object?> r) => MediaItem(
     id: r['id'] as int,
+    assetId: r['asset_id'] as int,
     type: MediaType.fromName(r['type'] as String),
-    path: r['path'] as String,
+    path: r['path'] as String? ?? '',
     capturedAt: r['captured_at'] as int,
     momentId: r['moment_id'] as int?,
     originalName: r['original_name'] as String?,
+    storeId: r['store_id'] as int?,
+    missing: r['missing_since'] != null,
   );
 }
 
@@ -103,16 +117,12 @@ class MomentSummary {
     required this.mediaCount,
     this.coverPath,
     this.coverType,
-    this.preview = const [],
   });
 
   final Moment moment;
   final int mediaCount;
   final String? coverPath;
   final MediaType? coverType;
-
-  /// Up to 4 latest items, for the Unsorted card in the grid (spec 021).
-  final List<MediaItem> preview;
 }
 
 /// Row for the "Group by Tag" list.
@@ -130,11 +140,12 @@ class TagSummary {
   final MediaType? coverType;
 }
 
-/// Media of one moment inside a tag view.
+/// Media of one moment inside a tag view. [moment] is `null` for the last
+/// group, "Gallery": items in no visible moment (spec 022).
 class MomentGroup {
   const MomentGroup({required this.moment, required this.items});
 
-  final Moment moment;
+  final Moment? moment;
   final List<MediaItem> items;
 }
 

@@ -9,71 +9,135 @@ import 'notes_text.dart';
 /// v4: settings (small key-value preferences, e.g. home layout)
 /// v5: moments.notes_text (plain text of the diary page, for search FR-06)
 /// v6: moments.note_color + PIN lock columns (specs 014, 015)
-/// v7: moments.is_unsorted — the "Unsorted" moment (spec 021)
-const momentsSchemaVersion = 7;
+/// v7: moments.is_unsorted (spec 021; always 0 since v8)
+/// v8: assets + asset_tags; media = moment items pointing at an asset
+///     (spec 022). Tags belong to the asset; Unsorted is dissolved.
+const momentsSchemaVersion = 8;
 
-/// The system moment that collects the items of deleted moments (spec 021).
-/// Its name key is empty, which no user moment can have, so it never clashes
-/// with a moment the user calls "Unsorted", and a merge restore joins it with
-/// the phone's own Unsorted moment.
-const unsortedName = 'Unsorted';
-const unsortedNameKey = '';
-const unsortedDateKey = '0001-01-01';
+/// SQL that adds the asset columns to a `media` row (alias `m`) for
+/// [MediaItem.fromRow]: join with `assets a ON a.id = m.asset_id`.
+const mediaItemColumns =
+    'm.id, m.moment_id, m.asset_id, m.is_draft, m.sort_order, '
+    'a.type, a.path, a.display_name AS original_name, '
+    'a.taken_at AS captured_at, a.store_id, a.missing_since';
 
-/// Id of the Unsorted moment; creates it when it does not exist yet.
-Future<int> unsortedMomentId(DatabaseExecutor db, int now) async {
-  final rows = await db.query(
-    'moments',
-    columns: ['id'],
-    where: 'is_unsorted = 1',
-    limit: 1,
-  );
-  if (rows.isNotEmpty) return rows.first['id'] as int;
-  return db.insert('moments', {
-    'name': unsortedName,
-    'name_key': unsortedNameKey,
-    'moment_date': unsortedDateKey,
-    'is_unsorted': 1,
-    'created_at': now,
-    'updated_at': now,
-  });
+const _assetsTable = '''
+  CREATE TABLE assets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    store_id INTEGER UNIQUE,
+    type TEXT NOT NULL,
+    mime TEXT,
+    display_name TEXT,
+    album TEXT,
+    relative_path TEXT,
+    taken_at INTEGER NOT NULL,
+    date_modified INTEGER,
+    size INTEGER,
+    path TEXT,
+    fingerprint TEXT,
+    missing_since INTEGER,
+    created_at INTEGER NOT NULL
+  )''';
+
+const _assetTagsTable = '''
+  CREATE TABLE asset_tags (
+    asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (asset_id, tag_id)
+  )''';
+
+String _mediaTable(String name) =>
+    '''
+  CREATE TABLE $name (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    moment_id INTEGER REFERENCES moments(id) ON DELETE CASCADE,
+    asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    is_draft INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE (moment_id, asset_id)
+  )''';
+
+Future<void> _createIndexesV8(DatabaseExecutor db) async {
+  for (final sql in const [
+    'CREATE INDEX idx_assets_taken ON assets(taken_at)',
+    'CREATE INDEX idx_assets_album ON assets(album)',
+    'CREATE INDEX idx_assets_missing ON assets(missing_since)',
+    'CREATE INDEX idx_asset_tags_tag ON asset_tags(tag_id)',
+    'CREATE INDEX idx_media_moment ON media(moment_id)',
+    'CREATE INDEX idx_media_draft ON media(is_draft)',
+    'CREATE INDEX idx_media_asset ON media(asset_id)',
+  ]) {
+    await db.execute(sql);
+  }
 }
 
-/// Deletes the Unsorted moment when it holds no items any more.
-Future<void> dropEmptyUnsorted(DatabaseExecutor db) => db.rawDelete(
-  'DELETE FROM moments WHERE is_unsorted = 1 '
-  'AND NOT EXISTS (SELECT 1 FROM media WHERE moment_id = moments.id)',
+/// v7 → v8 (spec 022). Every old media row becomes one app-owned asset with
+/// the same id, so diary pages and covers keep pointing at the same item;
+/// its tags move to the asset and `media` is rebuilt as moment items. The
+/// Unsorted moment is dissolved: its item links go, the assets and their
+/// tags stay. Files are not touched here: the move into the phone's gallery
+/// is a separate, resumable job (spec 022, phase 3).
+Future<void> migrateToV8(DatabaseExecutor db) async {
+  await db.execute(_assetsTable);
+  await db.execute('''
+    INSERT INTO assets (id, source, type, display_name, taken_at, path,
+      created_at)
+    SELECT id, 'app', type, original_name, captured_at, path, created_at
+    FROM media''');
+  await db.execute(_assetTagsTable);
+  await db.execute(
+    'INSERT OR IGNORE INTO asset_tags (asset_id, tag_id) '
+    'SELECT media_id, tag_id FROM media_tags',
+  );
+  await db.execute(_mediaTable('media_v8'));
+  await db.execute('''
+    INSERT INTO media_v8 (id, moment_id, asset_id, is_draft, sort_order,
+      created_at)
+    SELECT m.id, m.moment_id, m.id, m.is_draft, m.sort_order, m.created_at
+    FROM media m
+    WHERE m.is_draft = 1 OR (m.moment_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM moments mo
+      WHERE mo.id = m.moment_id AND mo.is_unsorted = 1))''');
+  await db.execute('DROP TABLE media_tags');
+  await db.execute('DROP TABLE media');
+  await db.execute('ALTER TABLE media_v8 RENAME TO media');
+  await _createIndexesV8(db);
+  await db.execute('DELETE FROM moments WHERE is_unsorted = 1');
+  await db.execute('''
+    UPDATE moments SET cover_media_id = NULL
+    WHERE cover_media_id IS NOT NULL
+      AND cover_media_id NOT IN (SELECT id FROM media)''');
+}
+
+Future<void> _createV7(DatabaseExecutor db) => db.execute(
+  'ALTER TABLE moments ADD COLUMN is_unsorted INTEGER NOT NULL DEFAULT 0',
 );
 
-/// Adds the Unsorted flag. With [migrate], items kept from moments deleted
-/// before v7 ("No moment", spec 014) move into the Unsorted moment.
-Future<void> _createV7(DatabaseExecutor db, {bool migrate = false}) async {
-  await db.execute(
-    'ALTER TABLE moments ADD COLUMN is_unsorted INTEGER NOT NULL DEFAULT 0',
-  );
-  if (migrate) await adoptKeptItems(db);
-}
-
-/// Moves items kept from moments deleted before v7 (`moment_id` NULL and not
-/// a draft, spec 014 "No moment") into the Unsorted moment.
-Future<void> adoptKeptItems(DatabaseExecutor db) async {
+/// Moves items kept from moments deleted before v7 (spec 014 "No moment":
+/// `moment_id` NULL, not a draft) into an Unsorted moment, so that the v8
+/// upgrade dissolves them like every other Unsorted item.
+Future<void> _adoptKeptItemsV7(DatabaseExecutor db) async {
   final orphans = await db.query(
     'media',
     columns: ['id'],
     where: 'moment_id IS NULL AND is_draft = 0',
-    orderBy: 'created_at, id',
   );
   if (orphans.isEmpty) return;
-  final id = await unsortedMomentId(db, DateTime.now().millisecondsSinceEpoch);
-  var sort = 0;
-  for (final r in orphans) {
-    await db.update(
-      'media',
-      {'moment_id': id, 'sort_order': sort++},
-      where: 'id = ?',
-      whereArgs: [r['id']],
-    );
-  }
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final id = await db.insert('moments', {
+    'name': 'Unsorted',
+    'name_key': '',
+    'moment_date': '0001-01-01',
+    'is_unsorted': 1,
+    'created_at': now,
+    'updated_at': now,
+  });
+  await db.rawUpdate(
+    'UPDATE media SET moment_id = ? WHERE moment_id IS NULL AND is_draft = 0',
+    [id],
+  );
 }
 
 Future<void> _createV6(DatabaseExecutor db) async {
@@ -134,66 +198,58 @@ Future<void> _createV2(DatabaseExecutor db) => db.execute('''
     created_at INTEGER NOT NULL
   )''');
 
+/// Creates a fresh v8 database (also used by tests).
+Future<void> createMomentsSchema(DatabaseExecutor db) async {
+  await db.execute('''
+    CREATE TABLE moments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      moment_date TEXT NOT NULL,
+      notes TEXT,
+      cover_media_id INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (name_key, moment_date)
+    )''');
+  await db.execute('''
+    CREATE TABLE tags (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE
+    )''');
+  await db.execute(_assetsTable);
+  await db.execute(_assetTagsTable);
+  await db.execute(_mediaTable('media'));
+  await _createIndexesV8(db);
+  await _createV2(db);
+  await _createV3(db);
+  await _createV4(db);
+  await _createV5(db);
+  await _createV6(db);
+  await _createV7(db);
+}
+
+/// Upgrades an existing database from [oldVersion] to [momentsSchemaVersion].
+Future<void> upgradeMomentsSchema(DatabaseExecutor db, int oldVersion) async {
+  if (oldVersion < 2) await _createV2(db);
+  if (oldVersion < 3) await _createV3(db);
+  if (oldVersion < 4) await _createV4(db);
+  if (oldVersion < 5) await _createV5(db, backfill: true);
+  if (oldVersion < 6) await _createV6(db);
+  if (oldVersion < 7) {
+    await _createV7(db);
+    await _adoptKeptItemsV7(db);
+  }
+  if (oldVersion < 8) await migrateToV8(db);
+}
+
 Future<Database> openMomentsDatabase(String directory) {
   return openDatabase(
     p.join(directory, 'moments.db'),
     version: momentsSchemaVersion,
     onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-    onCreate: (db, version) async {
-      final batch = db.batch();
-      batch.execute('''
-        CREATE TABLE moments (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          name_key TEXT NOT NULL,
-          moment_date TEXT NOT NULL,
-          notes TEXT,
-          cover_media_id INTEGER,
-          created_at INTEGER NOT NULL,
-          updated_at INTEGER NOT NULL,
-          UNIQUE (name_key, moment_date)
-        )''');
-      batch.execute('''
-        CREATE TABLE media (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          moment_id INTEGER REFERENCES moments(id) ON DELETE CASCADE,
-          type TEXT NOT NULL,
-          path TEXT NOT NULL,
-          original_name TEXT,
-          captured_at INTEGER NOT NULL,
-          created_at INTEGER NOT NULL,
-          is_draft INTEGER NOT NULL DEFAULT 0,
-          sort_order INTEGER NOT NULL DEFAULT 0
-        )''');
-      batch.execute('CREATE INDEX idx_media_moment ON media(moment_id)');
-      batch.execute('CREATE INDEX idx_media_draft ON media(is_draft)');
-      batch.execute('''
-        CREATE TABLE tags (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL UNIQUE
-        )''');
-      batch.execute('''
-        CREATE TABLE media_tags (
-          media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
-          tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-          PRIMARY KEY (media_id, tag_id)
-        )''');
-      batch.execute('CREATE INDEX idx_media_tags_tag ON media_tags(tag_id)');
-      await batch.commit(noResult: true);
-      await _createV2(db);
-      await _createV3(db);
-      await _createV4(db);
-      await _createV5(db);
-      await _createV6(db);
-      await _createV7(db);
-    },
-    onUpgrade: (db, oldVersion, newVersion) async {
-      if (oldVersion < 2) await _createV2(db);
-      if (oldVersion < 3) await _createV3(db);
-      if (oldVersion < 4) await _createV4(db);
-      if (oldVersion < 5) await _createV5(db, backfill: true);
-      if (oldVersion < 6) await _createV6(db);
-      if (oldVersion < 7) await _createV7(db, migrate: true);
-    },
+    onCreate: (db, version) => createMomentsSchema(db),
+    onUpgrade: (db, oldVersion, newVersion) =>
+        upgradeMomentsSchema(db, oldVersion),
   );
 }

@@ -6,7 +6,6 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/media_grid.dart';
 import '../lock/lock_flow.dart';
-import '../moment/delete_moment.dart';
 
 /// Group by Tag: all media with one tag, grouped per source moment.
 class TagDetailScreen extends StatefulWidget {
@@ -46,6 +45,8 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
         builder: (context, snap) {
           final groups = snap.data ?? const [];
           final total = groups.fold<int>(0, (n, g) => n + g.items.length);
+          // The Gallery group (moment == null) is not a moment (spec 022).
+          final moments = groups.where((g) => g.moment != null).length;
           return CustomScrollView(
             slivers: [
               SliverPadding(
@@ -60,7 +61,7 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${itemCount(total)} · ${momentCount(groups.length)}',
+                        '${itemCount(total)} · ${momentCount(moments)}',
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ],
@@ -70,7 +71,7 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
               for (final g in groups) ...[
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
-                  sliver: SliverToBoxAdapter(child: _GroupHeader(g.moment)),
+                  sliver: SliverToBoxAdapter(child: _GroupHeader(g)),
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -87,24 +88,30 @@ class _TagDetailScreenState extends State<TagDetailScreen> {
 }
 
 /// Header of one moment group; opens the moment via [openMoment]
-/// (spec 015). The Unsorted moment (spec 021) shows an inbox icon and
-/// "From deleted moments" instead of a date.
+/// (spec 015). The last group without a moment is "Gallery": items with the
+/// tag in no visible moment; it has nothing to open (spec 022).
 class _GroupHeader extends StatelessWidget {
-  const _GroupHeader(this.moment);
+  const _GroupHeader(this.group);
 
-  final Moment moment;
+  final MomentGroup group;
 
   @override
   Widget build(BuildContext context) {
-    final unsorted = moment.isUnsorted;
+    final moment = group.moment;
+    final title = Theme.of(context).textTheme.titleMedium;
+    if (moment == null) {
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        leading: const Icon(Icons.photo_library_outlined),
+        minLeadingWidth: 20,
+        title: Text('Gallery', style: title),
+        subtitle: Text('Not in a moment · ${itemCount(group.items.length)}'),
+      );
+    }
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: unsorted ? const Icon(unsortedIcon) : null,
-      minLeadingWidth: 20,
-      title: Text(moment.name, style: Theme.of(context).textTheme.titleMedium),
-      subtitle: Text(
-        unsorted ? 'From deleted moments' : formatMomentDate(moment.dateKey),
-      ),
+      title: Text(moment.name, style: title),
+      subtitle: Text(formatMomentDate(moment.dateKey)),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => openMoment(context, moment),
     );

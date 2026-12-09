@@ -159,8 +159,10 @@ class _PinScreenState extends State<PinScreen>
         _startTicker();
       case PinOutcome.delete:
         Navigator.of(context).pop(false);
+        // Only the moment goes; its photos stay (spec 022).
         showAppMessage(
-          '"${moment.name}" was deleted after too many wrong PINs',
+          '"${moment.name}" was deleted after too many wrong PINs. '
+          "Its photos stay in your phone's gallery.",
         );
     }
   }

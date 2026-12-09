@@ -81,44 +81,22 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
 
   void _exitSelection() => setState(() => _selection = null);
 
-  /// Deletes the selected media after confirmation (spec 016). Deleting
-  /// every item of Unsorted deletes Unsorted too, so its screen closes
-  /// (spec 021).
-  Future<void> _deleteSelected(List<MediaItem> selected, _Data data) async {
+  /// Removes the selected items from this moment after confirmation
+  /// (spec 016, spec 022). They stay in Gallery with their tags.
+  Future<void> _removeSelected(List<MediaItem> selected) async {
     final n = selected.length;
-    final closes = data.moment.isUnsorted && n == data.media.length;
     if (n == 0) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete ${itemCount(n)}?'),
-        content: const Text(
-          'They are removed from this moment and from the app.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          _DangerButton(onPressed: () => Navigator.pop(context, true)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final navigator = Navigator.of(context);
+    if (!await confirmRemoveFromMoment(context, n) || !mounted) return;
     await playBlackHole(
       context,
-      whileCovered: () async {
-        await _repo.deleteMediaItems(selected);
-        if (closes && mounted) navigator.pop();
-      },
+      whileCovered: () => _repo.removeFromMoment(selected),
     );
     if (mounted) _exitSelection();
-    showAppMessage('${itemCount(n)} deleted');
+    showAppMessage('${itemCount(n)} removed');
   }
 
-  /// Deletes the moment; its items move to Unsorted, or Unsorted is deleted
-  /// with its items (spec 021). Closes this screen while it is covered.
+  /// Deletes the moment; its items stay in Gallery (spec 022). Closes this
+  /// screen while it is covered.
   Future<void> _deleteMoment(Moment moment, int mediaCount) {
     final navigator = Navigator.of(context);
     return confirmDeleteMoment(
@@ -190,13 +168,13 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                     title: Text('${selected.length} selected'),
                     actions: [
                       IconButton(
-                        tooltip: 'Delete',
-                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'Remove from moment',
+                        icon: const Icon(Icons.remove_circle_outline),
                         color: _danger,
                         disabledColor: scheme.onSurface.withValues(alpha: 0.38),
                         onPressed: selected.isEmpty
                             ? null
-                            : () => _deleteSelected(selected, data!),
+                            : () => _removeSelected(selected),
                       ),
                     ],
                   )
@@ -207,34 +185,23 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                           tooltip: 'More',
                           onSelected: (v) => _onMenu(v, data),
                           itemBuilder: (_) => [
-                            // Unsorted: Delete only (spec 021).
-                            if (data.moment.isUnsorted)
-                              const PopupMenuItem(
-                                value: 'delete',
-                                child: Text(
-                                  'Delete Unsorted',
-                                  style: TextStyle(color: _danger),
-                                ),
-                              ),
-                            if (!data.moment.isUnsorted) ...[
-                              const PopupMenuItem(
-                                value: 'edit',
-                                child: Text('Edit moment'),
-                              ),
-                              data.moment.locked
-                                  ? const PopupMenuItem(
-                                      value: 'unlock',
-                                      child: Text('Remove lock'),
-                                    )
-                                  : const PopupMenuItem(
-                                      value: 'lock',
-                                      child: Text('Lock moment'),
-                                    ),
-                              const PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Delete moment'),
-                              ),
-                            ],
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Edit moment'),
+                            ),
+                            data.moment.locked
+                                ? const PopupMenuItem(
+                                    value: 'unlock',
+                                    child: Text('Remove lock'),
+                                  )
+                                : const PopupMenuItem(
+                                    value: 'lock',
+                                    child: Text('Lock moment'),
+                                  ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete moment'),
+                            ),
                           ],
                         ),
                     ],
@@ -249,25 +216,11 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  if (data.moment.isUnsorted) ...[
-                                    Icon(
-                                      unsortedIcon,
-                                      size: 26,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 10),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      data.moment.name,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                data.moment.name,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium,
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -276,38 +229,34 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                              // Unsorted has no diary page and takes no new
-                              // media (spec 021).
-                              if (!data.moment.isUnsorted) ...[
-                                const SizedBox(height: 20),
-                                _DiaryCard(moment: data.moment),
-                                const SizedBox(height: 12),
-                                OutlinedButton.icon(
-                                  onPressed: () => openCapture(
-                                    context,
-                                    target: CaptureTarget.existing(
-                                      momentId: data.moment.id,
-                                      label: momentLabel(
-                                        data.moment.name,
-                                        data.moment.dateKey,
-                                      ),
+                              const SizedBox(height: 20),
+                              _DiaryCard(moment: data.moment),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: () => openCapture(
+                                  context,
+                                  target: CaptureTarget.existing(
+                                    momentId: data.moment.id,
+                                    label: momentLabel(
+                                      data.moment.name,
+                                      data.moment.dateKey,
                                     ),
                                   ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: scheme.onSurface,
-                                    side: BorderSide(color: scheme.outline),
-                                    minimumSize: const Size(0, 44),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.add_a_photo_outlined,
-                                    size: 20,
-                                  ),
-                                  label: const Text('Add media'),
                                 ),
-                              ],
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: scheme.onSurface,
+                                  side: BorderSide(color: scheme.outline),
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.add_a_photo_outlined,
+                                  size: 20,
+                                ),
+                                label: const Text('Add media'),
+                              ),
                               if (data.tags.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 Wrap(
@@ -346,16 +295,10 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
   }
 }
 
-/// "12 Dec 2026 · 8 items", "… · 3 of 8 items · filtered"; Unsorted has no
-/// date (spec 021).
+/// "12 Dec 2026 · 8 items", "… · 3 of 8 items · filtered".
 String _subtitle(_Data data, int shown, bool unfiltered) {
   final m = data.moment;
   final total = itemCount(data.media.length);
-  if (m.isUnsorted) {
-    return unfiltered
-        ? '$total from deleted moments'
-        : '$shown of $total · filtered';
-  }
   final date = formatMomentDate(m.dateKey);
   return unfiltered ? '$date · $total' : '$date · $shown of $total · filtered';
 }
@@ -421,26 +364,6 @@ class _TagFilterChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Red filled "Delete" button for confirmation dialogs (spec 016).
-class _DangerButton extends StatelessWidget {
-  const _DangerButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: _danger,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(0, 40),
-      ),
-      child: const Text('Delete'),
     );
   }
 }

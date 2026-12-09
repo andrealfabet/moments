@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 /// Paints a 1 px dashed outline around [child] with the given corner
-/// [radius] (used by the Unsorted moment, spec 021).
+/// [radius].
 class DashedBorder extends StatelessWidget {
   const DashedBorder({
     super.key,
