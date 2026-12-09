@@ -222,7 +222,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 
   Future<void> _addPhoto() async {
     final photos = _media.values
-        .where((m) => m.type == MediaType.photo)
+        .where((m) => m.type == MediaType.photo && !m.missing)
         .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;
@@ -258,7 +258,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     double aspect = 1;
     if (choice.createFromPhoto) {
       final photos = _media.values
-          .where((m) => m.type == MediaType.photo)
+          .where((m) => m.type == MediaType.photo && !m.missing)
           .toList();
       final photo = await showPhotoPickSheet(context, photos);
       if (!mounted || photo == null) return;
@@ -412,7 +412,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   /// Fills an empty template photo slot, keeping the slot's shape.
   Future<void> _fillSlot(PageElement e) async {
     final photos = _media.values
-        .where((m) => m.type == MediaType.photo)
+        .where((m) => m.type == MediaType.photo && !m.missing)
         .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;

@@ -4,6 +4,7 @@ import '../../app.dart';
 import '../../core/dates.dart';
 import '../../core/text.dart';
 import '../../data/backup/backup_service.dart';
+import '../../data/gallery/gallery_sync.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -55,6 +56,22 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || v == null) return;
       setState(() => _layout = MomentLayout.values.asNameMap()[v] ?? _layout);
     });
+    // Home is always in the stack, so it reports gallery deletions
+    // (spec 022), also one that happened before it was built.
+    GallerySync.instance.lastDeletion.addListener(_showGalleryDeletion);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showGalleryDeletion());
+  }
+
+  /// One snackbar per sync that removed items from the gallery (spec 022).
+  void _showGalleryDeletion() {
+    final deletion = GallerySync.instance.lastDeletion;
+    final value = deletion.value;
+    if (value == null) return;
+    showAppMessage(
+      galleryDeletionMessage(value.count, value.removedTags),
+      action: 'OK',
+    );
+    deletion.value = null;
   }
 
   void _toggleLayout() {
@@ -68,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _repo.revision.removeListener(_reload);
+    GallerySync.instance.lastDeletion.removeListener(_showGalleryDeletion);
     super.dispose();
   }
 

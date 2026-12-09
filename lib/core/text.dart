@@ -30,3 +30,17 @@ String formatCount(int n) {
   }
   return out.toString();
 }
+
+/// Snackbar after a gallery sync removed items (spec 022), e.g.
+/// "2 photos were deleted from your gallery. Tag "sunset" was removed — no
+/// other item used it." Photos and videos are both called "photos".
+String galleryDeletionMessage(int count, List<String> removedTags) {
+  final head = count == 1
+      ? '1 photo was deleted from your gallery.'
+      : '$count photos were deleted from your gallery.';
+  if (removedTags.isEmpty) return head;
+  final names = removedTags.map((t) => '"$t"').join(', ');
+  return removedTags.length == 1
+      ? '$head Tag $names was removed — no other item used it.'
+      : '$head Tags $names were removed — no other item used them.';
+}

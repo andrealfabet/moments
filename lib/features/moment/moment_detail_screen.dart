@@ -143,8 +143,11 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
             : filter.isEmpty
             ? data.media
             : [
+                // Missing items have no tags any more (spec 022).
                 for (final m in data.media)
-                  if (data.tagsByMedia[m.id]?.any(filter.contains) ?? false) m,
+                  if (!m.missing &&
+                      (data.tagsByMedia[m.id]?.any(filter.contains) ?? false))
+                    m,
               ];
         final selected = data == null || selection == null
             ? const <MediaItem>[]
@@ -295,12 +298,15 @@ class _MomentDetailScreenState extends State<MomentDetailScreen> {
   }
 }
 
-/// "12 Dec 2026 · 8 items", "… · 3 of 8 items · filtered".
+/// "12 Dec 2026 · 8 items", "… · 8 items · 2 missing" (spec 022),
+/// "… · 3 of 8 items · filtered".
 String _subtitle(_Data data, int shown, bool unfiltered) {
   final m = data.moment;
   final total = itemCount(data.media.length);
   final date = formatMomentDate(m.dateKey);
-  return unfiltered ? '$date · $total' : '$date · $shown of $total · filtered';
+  if (!unfiltered) return '$date · $shown of $total · filtered';
+  final missing = data.media.where((i) => i.missing).length;
+  return missing == 0 ? '$date · $total' : '$date · $total · $missing missing';
 }
 
 class _Data {

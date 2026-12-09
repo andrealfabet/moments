@@ -6,6 +6,14 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29"
         tools:replace="android:maxSdkVersion" />
+    <!-- Read the phone's photos and videos as gallery references (spec 022). Android 13+
+         asks per media type; Android 14+ may grant only the items the user selected. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <!-- Android Auto Backup is off (spec 020): it stops at 25 MB and could restore the
          database without its photos. moments has its own backup file instead. -->
     <application

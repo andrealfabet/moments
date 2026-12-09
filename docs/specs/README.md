@@ -26,7 +26,7 @@ One document per work task. Numbered sequentially.
 | [019](019-release-signing.md) | Release signing key (updates keep the data) | Done (active once secrets are set) |
 | [020](020-offline-backup-restore.md) | Offline backup & restore (encrypted file), Settings, reminder | Done (build & tests via CI) |
 | [021](021-unsorted-moment.md) | Unsorted moment: deleted moments' items, delete with unused tags | Superseded by 022 (code still active until 022 ships) |
-| [022](022-gallery-references-and-tagging.md) | Gallery references (no copies), Gallery tab with tagging & search; Unsorted and Tags tab removed | In progress — phase 1 of 6 done |
+| [022](022-gallery-references-and-tagging.md) | Gallery references (no copies), Gallery tab with tagging & search; Unsorted and Tags tab removed | In progress — phases 1–2 of 6 done |
 
 ## Template
 ```markdown

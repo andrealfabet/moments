@@ -149,6 +149,20 @@ class MomentGroup {
   final List<MediaItem> items;
 }
 
+/// What one gallery sync removed (spec 022): photos deleted from the
+/// phone's gallery and the tags that went with them.
+class GalleryDeletion {
+  const GalleryDeletion({required this.count, this.removedTags = const []});
+
+  /// Photos and videos that are gone.
+  final int count;
+
+  /// Tags deleted because no other item used them, sorted.
+  final List<String> removedTags;
+
+  bool get isEmpty => count == 0;
+}
+
 /// A custom sticker cut out from a photo (FR-11.4).
 class CustomSticker {
   const CustomSticker({required this.id, required this.path});

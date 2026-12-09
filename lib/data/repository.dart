@@ -13,6 +13,7 @@ import '../core/dates.dart';
 import '../core/lockout.dart';
 import '../core/tag_normalizer.dart';
 import 'database.dart';
+import 'gallery/gallery_channel.dart';
 import 'models.dart';
 import 'notes_text.dart';
 
@@ -1061,6 +1062,152 @@ class MomentsRepository {
     } on FileSystemException {
       // Already gone; nothing to do.
     }
+  }
+
+  // -------------------------------------------------------------- gallery
+
+  /// Adds or updates gallery photos/videos in the local index by their
+  /// MediaStore id (spec 022). An item that was missing and is back (e.g.
+  /// restored from the gallery's trash) is no longer missing; its tags are
+  /// not restored.
+  Future<void> upsertGalleryAssets(List<GalleryRow> rows) async {
+    if (rows.isEmpty) return;
+    final db = await _database;
+    var revived = false;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      final now = _now;
+      for (final r in rows) {
+        // UPDATE + INSERT OR IGNORE: Android 8–10 ship SQLite older than
+        // 3.24, which has no ON CONFLICT … DO UPDATE.
+        batch.rawUpdate(
+          '''
+          UPDATE assets SET type = ?, mime = ?, display_name = ?, album = ?,
+            relative_path = ?, taken_at = ?, date_modified = ?, size = ?,
+            missing_since = NULL
+          WHERE store_id = ?''',
+          [
+            r.type.name,
+            r.mime,
+            r.name,
+            r.album,
+            r.relativePath,
+            r.takenAt,
+            r.modified,
+            r.size,
+            r.id,
+          ],
+        );
+        batch.rawInsert(
+          '''
+          INSERT OR IGNORE INTO assets (source, store_id, type, mime,
+            display_name, album, relative_path, taken_at, date_modified, size,
+            created_at)
+          VALUES ('gallery', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+          [
+            r.id,
+            r.type.name,
+            r.mime,
+            r.name,
+            r.album,
+            r.relativePath,
+            r.takenAt,
+            r.modified,
+            r.size,
+            now,
+          ],
+        );
+      }
+      final ids = rows.map((r) => r.id).join(',');
+      revived = (await txn.rawQuery(
+        'SELECT 1 FROM assets WHERE store_id IN ($ids) '
+        'AND missing_since IS NOT NULL LIMIT 1',
+      )).isNotEmpty;
+      await batch.commit(noResult: true);
+    });
+    if (revived) _changed();
+  }
+
+  /// Handles photos/videos deleted from the phone's gallery (spec 022): every
+  /// gallery asset whose MediaStore id is not in [presentStoreIds] loses its
+  /// tags; in a moment it stays as a missing item, otherwise it is removed
+  /// from the index. Tags no other item uses are deleted.
+  Future<GalleryDeletion> applyGalleryDeletions(
+    Set<int> presentStoreIds,
+  ) async {
+    final db = await _database;
+    final result = await db.transaction((txn) async {
+      final gone = [
+        for (final r in await txn.rawQuery(
+          "SELECT id, store_id FROM assets WHERE source = 'gallery' "
+          'AND store_id IS NOT NULL AND missing_since IS NULL',
+        ))
+          if (!presentStoreIds.contains(r['store_id'] as int)) r['id'] as int,
+      ];
+      if (gone.isEmpty) return const GalleryDeletion(count: 0);
+      final tagsBefore = {
+        for (final r in await txn.query('tags', columns: ['name']))
+          r['name'] as String,
+      };
+      final now = _now;
+      final moments = <int>{};
+      for (var i = 0; i < gone.length; i += 500) {
+        final ids = gone.skip(i).take(500).join(',');
+        await txn.rawDelete('DELETE FROM asset_tags WHERE asset_id IN ($ids)');
+        await txn.rawDelete(
+          'DELETE FROM media WHERE is_draft = 1 AND asset_id IN ($ids)',
+        );
+        for (final r in await txn.rawQuery(
+          'SELECT DISTINCT moment_id FROM media WHERE asset_id IN ($ids) '
+          'AND moment_id IS NOT NULL',
+        )) {
+          moments.add(r['moment_id'] as int);
+        }
+        await txn.rawUpdate(
+          'UPDATE assets SET missing_since = ? WHERE id IN ($ids) '
+          'AND EXISTS (SELECT 1 FROM media m WHERE m.asset_id = assets.id)',
+          [now],
+        );
+        await txn.rawDelete(
+          'DELETE FROM assets WHERE id IN ($ids) AND missing_since IS NULL',
+        );
+      }
+      await _deleteUnusedTags(txn);
+      for (final m in moments) {
+        await txn.rawUpdate(
+          '''
+          UPDATE moments SET cover_media_id = NULL WHERE id = ? AND
+            cover_media_id IN (SELECT m.id FROM media m
+              JOIN assets a ON a.id = m.asset_id
+              WHERE a.missing_since IS NOT NULL)''',
+          [m],
+        );
+        await _fixCover(txn, m);
+      }
+      final tagsAfter = {
+        for (final r in await txn.query('tags', columns: ['name']))
+          r['name'] as String,
+      };
+      return GalleryDeletion(
+        count: gone.length,
+        removedTags: tagsBefore.difference(tagsAfter).toList()..sort(),
+      );
+    });
+    if (!result.isEmpty) _changed();
+    return result;
+  }
+
+  /// Items of a moment whose photo was deleted from the gallery.
+  Future<int> missingCount(int momentId) async {
+    final db = await _database;
+    return Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM media m JOIN assets a ON a.id = m.asset_id '
+            'WHERE m.moment_id = ? AND a.missing_since IS NOT NULL',
+            [momentId],
+          ),
+        ) ??
+        0;
   }
 
   // --------------------------------------------------------------- backup

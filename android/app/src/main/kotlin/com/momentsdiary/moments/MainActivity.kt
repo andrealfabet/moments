@@ -21,6 +21,8 @@ import java.util.concurrent.Executors
  * picks where a backup is saved and which backup is restored. Bytes stream
  * through [CHANNEL] in chunks, so no temporary copy of a large backup is made.
  * All stream work runs on one background thread.
+ *
+ * The phone's gallery (spec 022) is served by [GalleryChannel].
  */
 class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
@@ -29,11 +31,14 @@ class MainActivity : FlutterActivity() {
     private val inputs = HashMap<Int, InputStream>()
     private var nextHandle = 1
     private var pending: MethodChannel.Result? = null
+    private var gallery: GalleryChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> onCall(call, result) }
+        gallery?.dispose()
+        gallery = GalleryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     private fun onCall(call: MethodCall, result: MethodChannel.Result) {
@@ -156,7 +161,18 @@ class MainActivity : FlutterActivity() {
         result.success(uri?.toString())
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        gallery?.onRequestPermissionsResult(requestCode)
+    }
+
     override fun onDestroy() {
+        gallery?.dispose()
+        gallery = null
         io.execute {
             outputs.values.forEach { runCatching { it.close() } }
             inputs.values.forEach { runCatching { it.close() } }

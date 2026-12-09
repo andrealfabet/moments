@@ -12,3 +12,9 @@ String formatMomentDate(String dateKey) =>
 /// "Bali Trip — 12 Dec 2026"
 String momentLabel(String name, String dateKey) =>
     '$name — ${formatMomentDate(dateKey)}';
+
+/// "12 Dec 2026, 16:42" from epoch milliseconds (local time).
+String formatTakenAt(int ms) => DateFormat(
+  'd MMM yyyy, HH:mm',
+  'en',
+).format(DateTime.fromMillisecondsSinceEpoch(ms));

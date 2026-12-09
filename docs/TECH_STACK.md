@@ -161,7 +161,7 @@ lib/
 | `media` (v8, spec 022) | id, asset_id (NOT NULL → `assets(id)` `ON DELETE CASCADE`), moment_id (NULL while a draft), is_draft, sort_order, created_at | Rebuilt as a **moment item** (keeps its ids: diary elements store `mediaId`, `moments.cover_media_id` points at it); `UNIQUE(moment_id, asset_id)` — one photo can be in several moments. `type`/`path`/`original_name`/`captured_at` move to `assets` |
 | `media_tags` (v8, spec 022) | — | Replaced by `asset_tags` (merged per asset in the v7 → v8 upgrade) |
 | `moments.is_unsorted` (v8, spec 022) | — | Unused, always 0: the v7 → v8 upgrade dissolves the Unsorted moment (its item links are removed; assets and tags stay). The column is kept because Android 8 ships SQLite older than 3.35 (no `DROP COLUMN`) |
-| `settings` (v8, spec 022, planned) | new keys | `gallery.group` (days/months/tags/albums), `gallery.order` (newest/oldest), `gallery.recent_searches` (JSON list, max 8), `gallery.last_generation`, `gallery.last_sync_at`, `gallery.migrated` (0/1, plus progress) |
+| `settings` (v8, spec 022) | new keys | `gallery.group` (days/months/tags/albums), `gallery.order` (newest/oldest), `gallery.recent_searches` (JSON list, max 8), `gallery.last_generation`, `gallery.last_sync_at`, `gallery.migrated` (0/1, plus progress) |
 
 Why a full index of the gallery (not only tagged items): search by year/month/album and the "Untagged" count must be one indexed SQLite query (< 100 ms on 50,000 items); metadata only, no pixels (≈ a few MB for 50k rows).
 
@@ -179,7 +179,7 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 | Release | `isMinifyEnabled = true`, `isShrinkResources = true` | Small APK size (NFR-11) |
 | Auto Backup | `android:allowBackup="false"` — the app has its own backup file (spec 020) | Android's 25 MB limit could restore the database without its photos |
 | Platform channel | `moments/backup_documents` in `MainActivity.kt` — Storage Access Framework create/open + streamed read/write (spec 020) | No storage permission, no temporary copies |
-| Platform channel (spec 022, planned) | `moments/gallery` in `MainActivity.kt` — methods `permissionState`, `requestPermission`, `scan(sinceGeneration)` (paged rows), `allIds()`, `generation()`, `thumbnail(id, px)` (JPEG via `ContentResolver.loadThumbnail` on API 29+, `MediaStore.*.Thumbnails` below), `readBytes(id)`, `contentUri(id)` (for `video_player`), `saveToGallery(path, type, relativePath)` → store_id, `moveIntoGallery(path, …)` (migration); `observe` = **EventChannel** fed by a `ContentObserver` on Images + Video | Gallery index by reference without a new package; sync = full scan on first grant, then incremental (`MediaStore.getGeneration` on API 30+, `DATE_MODIFIED` on 26–29) + deletions by comparing `allIds()` on start, resume and observer events (debounced 1 s); trashed items count as deleted |
+| Platform channel (spec 022) | `moments/gallery` in `MainActivity.kt` — methods `permissionState`, `requestPermission`, `scan(sinceGeneration)` (paged rows), `allIds()`, `generation()`, `thumbnail(id, px)` (JPEG via `ContentResolver.loadThumbnail` on API 29+, `MediaStore.*.Thumbnails` below), `readBytes(id)`, `contentUri(id)` (for `video_player`), `saveToGallery(path, type, relativePath)` → store_id, `moveIntoGallery(path, …)` (migration); `observe` = **EventChannel** fed by a `ContentObserver` on Images + Video | Gallery index by reference without a new package; sync = full scan on first grant, then incremental (`MediaStore.getGeneration` on API 30+, `DATE_MODIFIED` on 26–29) + deletions by comparing `allIds()` on start, resume and observer events (debounced 1 s); trashed items count as deleted |
 | Signing | One release key (RSA 4096, alias `moments`) from GitHub Secrets / `android/key.properties`; debug key only as fallback (spec 019) | Updates install over the old app and keep the data |
 | Distribution | App Bundle (`.aab`) → split per ABI automatically by the Play Store | Small download |
 
@@ -188,7 +188,7 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 |---|---|---|
 | `CAMERA` | **Not declared** — the phone's camera app takes photos/videos (spec 018) | — |
 | `RECORD_AUDIO` | `record` plugin | When recording a voice note |
-| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (API 33+); `READ_MEDIA_VISUAL_USER_SELECTED` (API 34+, partial access); `READ_EXTERNAL_STORAGE` (maxSdk 32) | app manifest, for the `moments/gallery` channel (spec 022, planned) | From the Gallery tab "Allow access" (and Capture › Gallery). Without it, Moments and capture keep working (own inserted/migrated items stay readable on Android 10+); the Gallery tab shows the access screen. With partial access the Gallery tab shows only the allowed items |
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (API 33+); `READ_MEDIA_VISUAL_USER_SELECTED` (API 34+, partial access); `READ_EXTERNAL_STORAGE` (maxSdk 32) | app manifest, for the `moments/gallery` channel (spec 022) | From the Gallery tab "Allow access" (and Capture › Gallery). Without it, Moments and capture keep working (own inserted/migrated items stay readable on Android 10+); the Gallery tab shows the access screen. With partial access the Gallery tab shows only the allowed items |
 | `WRITE_EXTERNAL_STORAGE` (maxSdk 29) | app manifest, for `gal` and (spec 022, planned) gallery inserts | Saving exports on Android 8–10; camera shots / migrated copies inserted into the gallery on Android 8–9 (no permission needed for own inserts on Android 10+) |
 | `INTERNET` | **Not in the release build** | Added later only for backup (FR-09) |
 
@@ -234,7 +234,7 @@ Typography: Space Grotesk for headings (display/headline/title), system font for
 | Video | — | Video thumbnails are placeholders; the player is only created when opened |
 | Gallery index & search (spec 022, planned) | < 100 ms on 50,000 assets | One indexed SQLite query (`assets.taken_at`, `assets.album`, `asset_tags.tag_id`); metadata only, no pixels |
 | Gallery thumbnails (spec 022, planned) | Decode at display size | `ContentResolver.loadThumbnail` at the tile's pixel size (API 29+), lazy grid |
-| Gallery sync (spec 022, planned) | No background process | Incremental (MediaStore generation on API 30+, `date_modified` on 26–29) on app start, resume and observer events only; full scan once after the first permission grant |
+| Gallery sync (spec 022) | No background process | Incremental (MediaStore generation on API 30+, `date_modified` on 26–29) on app start, resume and observer events only; full scan once after the first permission grant |
 
 ---
 

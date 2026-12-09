@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-09 |
-| Status | In progress — phase 1 done (code, `flutter analyze` clean; tests via CI) |
+| Status | In progress — phases 1–2 done (code, `flutter analyze` clean; tests and build via CI after merge) |
 | Requirement | FR-01, FR-02, FR-05, FR-06, FR-07, FR-08, FR-09a, FR-12 |
 | Feedback | F-29 |
 | Supersedes | Spec 021 (Unsorted moment) |
@@ -268,7 +268,7 @@ In `MainActivity.kt`, same pattern as `moments/backup_documents` (work on a back
 ## Implementation phases
 Each phase is one commit. Per phase: `dart format`, `flutter analyze` locally; tests and APK in CI.
 1. Schema v8 + repository on assets (tags on assets, multi-moment items) + migration of the database rows; Unsorted dissolved; tests. **Done 2026-12-09.** Notes: the old `media` ids become the asset ids, so `media/<id>` backup entries stay valid; `importBackup` reads v7 and v8 backup databases; deleting a moment and removing items now keep the photos (dialogs and the PIN-lockout notice say so); Tag detail shows a last group "Gallery — Not in a moment" (items in no moment or only in locked moments; their item id is the negative asset id, and the viewer hides moment actions for them). Until phase 3, app-owned photos that leave every moment stay in the app folder and are visible only through Tag detail.
-2. Platform channel `moments/gallery` + permission + full / incremental sync + deletion handling (missing items, tag clean-up, snackbar).
+2. Platform channel `moments/gallery` + permission + full / incremental sync + deletion handling (missing items, tag clean-up, snackbar). **Done 2026-12-09.** Notes: `lib/data/gallery/gallery_channel.dart` (interface + Android implementation), `lib/data/gallery/gallery_sync.dart` (serialized sync, started once at app start, again on resume and on debounced gallery change events), `GalleryChannel.kt`. Upserts use UPDATE + INSERT OR IGNORE because Android 8–10 ship SQLite < 3.24 (no `ON CONFLICT … DO UPDATE`). There is no permission screen until phase 4: to try phase 2 on a phone, grant "Photos and videos" in Android Settings › Apps › moments. Android 10+ accepts photos only under `DCIM/` or `Pictures/` and videos only under `DCIM/` or `Movies/`, so the one-time move (phase 3) puts photos into `Pictures/moments` and videos into `Movies/moments` — both show as the album "moments". On Android 13 with only one of photos/videos allowed, access counts as partial (no deletion handling). On Android 8–9 the permission request also asks for storage write access, needed to add files to the gallery.
 3. Capture to `DCIM/Camera` + in-app picker + one-time file move to `Pictures/moments`.
 4. Home Gallery tab: Days / Months / Tags / Albums, sort, select, bulk tag sheet, viewer panel, Tag detail Gallery group; Tags tab removed.
 5. Gallery search (start, suggestions, results, narrow down, recent).
