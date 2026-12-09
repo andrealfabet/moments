@@ -6,3 +6,27 @@ String momentCount(int n) => n == 1 ? '1 moment' : '$n moments';
 
 /// "1 element" / "3 elements".
 String elementCount(int n) => n == 1 ? '1 element' : '$n elements';
+
+/// "820 KB" / "1.2 GB" (1 KB = 1024 bytes).
+String formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final digits = unit == 0 || value >= 100 ? 0 : 1;
+  return '${value.toStringAsFixed(digits)} ${units[unit]}';
+}
+
+/// "1,204" — thousands with commas.
+String formatCount(int n) {
+  final s = '$n';
+  final out = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) out.write(',');
+    out.write(s[i]);
+  }
+  return out.toString();
+}

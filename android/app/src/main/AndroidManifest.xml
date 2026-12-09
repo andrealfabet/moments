@@ -6,9 +6,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29"
         tools:replace="android:maxSdkVersion" />
+    <!-- Android Auto Backup is off (spec 020): it stops at 25 MB and could restore the
+         database without its photos. moments has its own backup file instead. -->
     <application
         android:label="moments"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

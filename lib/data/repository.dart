@@ -923,6 +923,510 @@ class MomentsRepository {
       // Already gone; nothing to do.
     }
   }
+
+  // --------------------------------------------------------------- backup
+
+  /// Where the app keeps its data (database + media + stickers).
+  Future<String> dataDirectory() async {
+    await _database;
+    return p.dirname(_mediaDir!.path);
+  }
+
+  /// Copies the database file for a backup. Callers keep the app from
+  /// writing meanwhile (the backup screen blocks the UI).
+  Future<void> snapshotDatabase(String targetPath) async {
+    final db = await _database;
+    try {
+      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    } on DatabaseException {
+      // Not in WAL mode: the file is already complete.
+    }
+    await File(db.path).copy(targetPath);
+  }
+
+  /// Every file the database refers to (spec 020), existing files only.
+  Future<List<BackupFileRef>> backupFiles() async {
+    final db = await _database;
+    final refs = <BackupFileRef>[];
+    for (final (table, kind) in const [
+      ('media', 'media'),
+      ('stickers', 'stickers'),
+      ('voice_notes', 'voice'),
+    ]) {
+      final rows = await db.query(table, columns: ['id', 'path']);
+      for (final r in rows) {
+        final file = File(r['path'] as String);
+        if (!await file.exists()) continue;
+        refs.add(
+          BackupFileRef(
+            kind: kind,
+            id: r['id'] as int,
+            path: file.path,
+            size: await file.length(),
+          ),
+        );
+      }
+    }
+    return refs;
+  }
+
+  /// Number of moments and media items (drafts included).
+  Future<(int, int)> dataCounts() async {
+    final db = await _database;
+    final moments =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM moments'),
+        ) ??
+        0;
+    final items =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM media'),
+        ) ??
+        0;
+    return (moments, items);
+  }
+
+  /// When the first moment still on the phone was created (backup reminder).
+  Future<DateTime?> firstMomentCreatedAt() async {
+    final db = await _database;
+    final ms = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT MIN(created_at) FROM moments'),
+    );
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// Brings in the data of a backup (spec 020). [source] is the backup's
+  /// database, [stagingDir] holds its files as `media/<id>`, `stickers/<id>`
+  /// and `voice/<id>`.
+  ///
+  /// Merge (default): moments with the same name + date are joined, files with
+  /// identical content are kept once, everything else is added. [replace]
+  /// first removes all data on the phone. The database changes run in one
+  /// transaction; files are moved (and old files deleted) only after it
+  /// committed.
+  Future<ImportResult> importBackup({
+    required Database source,
+    required String stagingDir,
+    required bool replace,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final db = await _database;
+
+    Future<List<Map<String, Object?>>> rows(
+      String table, {
+      String? orderBy,
+    }) async {
+      try {
+        return await source.query(table, orderBy: orderBy);
+      } on DatabaseException {
+        return const []; // Older backup without this table.
+      }
+    }
+
+    final srcMoments = await rows('moments', orderBy: 'id');
+    final srcMedia = await rows('media', orderBy: 'moment_id, sort_order, id');
+    final srcTags = await rows('tags');
+    final srcMediaTags = await rows('media_tags');
+    final srcStickers = await rows('stickers', orderBy: 'id');
+    final srcVoice = await rows('voice_notes', orderBy: 'id');
+    final srcSettings = await rows('settings');
+
+    final total = srcMedia.length + srcStickers.length + srcVoice.length;
+    var done = 0;
+    void step() => onProgress?.call(++done, total);
+
+    String staged(String kind, Object? id) => p.join(stagingDir, kind, '$id');
+    String ext(Object? path) =>
+        p.extension((path as String?) ?? '').toLowerCase();
+    String newMediaPath(Object? oldPath) =>
+        p.join(_mediaDir!.path, '${_now}_${_fileCounter++}${ext(oldPath)}');
+    String newStickerPath(Object? oldPath) => p.join(
+      _stickerDir!.path,
+      '${_now}_${_fileCounter++}${ext(oldPath).isEmpty ? '.png' : ext(oldPath)}',
+    );
+
+    final moves = <(String, String)>[];
+    final oldFiles = <String>[];
+    var addedMoments = 0;
+    var addedItems = 0;
+
+    await db.transaction((txn) async {
+      final index = _ContentIndex();
+      if (replace) {
+        for (final table in const ['media', 'stickers', 'voice_notes']) {
+          for (final r in await txn.query(table, columns: ['path'])) {
+            oldFiles.add(r['path'] as String);
+          }
+        }
+        for (final table in const [
+          'media_tags',
+          'voice_notes',
+          'media',
+          'tags',
+          'stickers',
+          'moments',
+        ]) {
+          await txn.delete(table);
+        }
+      } else {
+        for (final (table, kind) in const [
+          ('media', 'media'),
+          ('stickers', 'stickers'),
+          ('voice_notes', 'voice'),
+        ]) {
+          for (final r in await txn.query(table, columns: ['id', 'path'])) {
+            await index.add(kind, r['id'] as int, r['path'] as String);
+          }
+        }
+      }
+
+      // Stickers.
+      final stickerMap = <int, int>{};
+      for (final s in srcStickers) {
+        final id = s['id'] as int;
+        final from = staged('stickers', id);
+        if (await File(from).exists()) {
+          final same = await index.find('stickers', from);
+          if (same != null) {
+            stickerMap[id] = same;
+          } else {
+            final to = newStickerPath(s['path']);
+            moves.add((from, to));
+            stickerMap[id] = await txn.insert('stickers', {
+              'path': to,
+              'created_at': s['created_at'] ?? _now,
+            });
+          }
+        }
+        step();
+      }
+
+      // Tags (by name).
+      final tagMap = <int, int>{};
+      for (final t in srcTags) {
+        final name = t['name'] as String;
+        final found = await txn.query(
+          'tags',
+          columns: ['id'],
+          where: 'name = ?',
+          whereArgs: [name],
+        );
+        tagMap[t['id'] as int] = found.isNotEmpty
+            ? found.first['id'] as int
+            : await txn.insert('tags', {'name': name});
+      }
+
+      // Moments (identity = name + date).
+      final momentMap = <int, int>{};
+      final joined = <int>{};
+      for (final m in srcMoments) {
+        final found = await txn.query(
+          'moments',
+          where: 'name_key = ? AND moment_date = ?',
+          whereArgs: [m['name_key'], m['moment_date']],
+        );
+        if (found.isNotEmpty) {
+          final local = found.first;
+          final id = local['id'] as int;
+          momentMap[m['id'] as int] = id;
+          joined.add(id);
+          await txn.update(
+            'moments',
+            {
+              if (local['note_color'] == null) 'note_color': m['note_color'],
+              // A lock on either side stays: the phone's PIN wins.
+              if (local['pin_hash'] == null && m['pin_hash'] != null) ...{
+                'pin_hash': m['pin_hash'],
+                'pin_salt': m['pin_salt'],
+                'lock_fails': m['lock_fails'] ?? 0,
+                'lock_first_fail_at': m['lock_first_fail_at'],
+                'lock_level': m['lock_level'] ?? 0,
+                'lock_until': m['lock_until'],
+              },
+              'updated_at': _now,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        } else {
+          momentMap[m['id'] as int] = await txn.insert('moments', {
+            'name': m['name'],
+            'name_key': m['name_key'],
+            'moment_date': m['moment_date'],
+            'note_color': m['note_color'],
+            'pin_hash': m['pin_hash'],
+            'pin_salt': m['pin_salt'],
+            'lock_fails': m['lock_fails'] ?? 0,
+            'lock_first_fail_at': m['lock_first_fail_at'],
+            'lock_level': m['lock_level'] ?? 0,
+            'lock_until': m['lock_until'],
+            'created_at': m['created_at'] ?? _now,
+            'updated_at': m['updated_at'] ?? _now,
+          });
+          addedMoments++;
+        }
+      }
+
+      // Media.
+      final mediaMap = <int, int>{};
+      final sortOffset = <int, int>{};
+      for (final m in srcMedia) {
+        final id = m['id'] as int;
+        final from = staged('media', id);
+        if (!await File(from).exists()) {
+          step();
+          continue;
+        }
+        final same = await index.find('media', from);
+        if (same != null) {
+          mediaMap[id] = same;
+        } else {
+          final srcMoment = m['moment_id'] as int?;
+          final momentId = srcMoment == null ? null : momentMap[srcMoment];
+          var sort = (m['sort_order'] as int?) ?? 0;
+          if (momentId != null && joined.contains(momentId)) {
+            sort += sortOffset[momentId] ??=
+                (Sqflite.firstIntValue(
+                      await txn.rawQuery(
+                        'SELECT MAX(sort_order) FROM media WHERE moment_id = ?',
+                        [momentId],
+                      ),
+                    ) ??
+                    -1) +
+                1;
+          }
+          final to = newMediaPath(m['path']);
+          moves.add((from, to));
+          mediaMap[id] = await txn.insert('media', {
+            'moment_id': momentId,
+            'type': m['type'],
+            'path': to,
+            'original_name': m['original_name'],
+            'captured_at': m['captured_at'] ?? _now,
+            'created_at': m['created_at'] ?? _now,
+            'is_draft': momentId == null ? (m['is_draft'] ?? 0) : 0,
+            'sort_order': sort,
+          });
+          addedItems++;
+        }
+        step();
+      }
+      for (final mt in srcMediaTags) {
+        final mediaId = mediaMap[mt['media_id']];
+        final tagId = tagMap[mt['tag_id']];
+        if (mediaId == null || tagId == null) continue;
+        await txn.insert('media_tags', {
+          'media_id': mediaId,
+          'tag_id': tagId,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      // Voice notes.
+      final voiceMap = <int, int>{};
+      for (final v in srcVoice) {
+        final id = v['id'] as int;
+        final from = staged('voice', id);
+        final momentId = momentMap[v['moment_id']];
+        if (momentId != null && await File(from).exists()) {
+          final same = await index.find('voice', from);
+          if (same != null) {
+            voiceMap[id] = same;
+          } else {
+            final to = newMediaPath(v['path']);
+            moves.add((from, to));
+            voiceMap[id] = await txn.insert('voice_notes', {
+              'moment_id': momentId,
+              'path': to,
+              'duration_ms': v['duration_ms'] ?? 0,
+              'waveform': v['waveform'] ?? '[]',
+              'created_at': v['created_at'] ?? _now,
+            });
+          }
+        }
+        step();
+      }
+
+      // Diary pages and covers, with the new ids.
+      for (final m in srcMoments) {
+        final localId = momentMap[m['id'] as int]!;
+        final notes = remapNotesJson(
+          m['notes'] as String?,
+          media: mediaMap,
+          voice: voiceMap,
+          stickers: stickerMap,
+        );
+        final local = (await txn.query(
+          'moments',
+          columns: ['notes', 'cover_media_id'],
+          where: 'id = ?',
+          whereArgs: [localId],
+        )).first;
+        final localNotes = local['notes'] as String?;
+        final merged = !joined.contains(localId)
+            ? notes
+            : (notes == null || notes == localNotes)
+            ? localNotes
+            : mergeNotesJson(localNotes, notes);
+        await txn.update(
+          'moments',
+          {
+            'notes': merged,
+            'notes_text': notesPlainText(merged),
+            'cover_media_id':
+                local['cover_media_id'] ?? mediaMap[m['cover_media_id']],
+          },
+          where: 'id = ?',
+          whereArgs: [localId],
+        );
+      }
+      final restored = momentMap.values.toSet().join(',');
+      if (restored.isNotEmpty) {
+        await txn.rawUpdate(
+          '''
+          UPDATE moments SET cover_media_id =
+            (SELECT id FROM media WHERE moment_id = moments.id
+             ORDER BY (type = 'photo') DESC, sort_order LIMIT 1)
+          WHERE id IN ($restored) AND (cover_media_id IS NULL
+             OR cover_media_id NOT IN (SELECT id FROM media WHERE moment_id = moments.id))''',
+        );
+      }
+
+      // Preferences the phone does not have yet (not the backup bookkeeping).
+      for (final s in srcSettings) {
+        final key = s['key'] as String;
+        if (key.startsWith('backup.')) continue;
+        await txn.insert('settings', {
+          'key': key,
+          'value': s['value'],
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+
+    for (final (from, to) in moves) {
+      final file = File(from);
+      try {
+        await file.rename(to);
+      } on FileSystemException {
+        await file.copy(to);
+        await file.delete();
+      }
+    }
+    for (final path in oldFiles) {
+      await _deleteFile(path);
+    }
+    _changed();
+    return ImportResult(
+      moments: srcMoments.length,
+      items: srcMedia.length,
+      addedMoments: addedMoments,
+      addedItems: addedItems,
+    );
+  }
+}
+
+/// A file a backup must contain.
+class BackupFileRef {
+  const BackupFileRef({
+    required this.kind,
+    required this.id,
+    required this.path,
+    required this.size,
+  });
+
+  /// `media`, `stickers` or `voice` — the entry is named `<kind>/<id>`.
+  final String kind;
+  final int id;
+  final String path;
+  final int size;
+}
+
+class ImportResult {
+  const ImportResult({
+    required this.moments,
+    required this.items,
+    required this.addedMoments,
+    required this.addedItems,
+  });
+
+  /// Moments and items in the backup.
+  final int moments;
+  final int items;
+
+  /// Moments and items that were not on the phone yet.
+  final int addedMoments;
+  final int addedItems;
+}
+
+/// Finds local files with the same content (size first, SHA-256 on demand).
+class _ContentIndex {
+  final _bySize = <String, Map<int, List<(int, String)>>>{};
+  final _hashes = <String, Digest>{};
+
+  Future<void> add(String kind, int id, String path) async {
+    final file = File(path);
+    if (!await file.exists()) return;
+    final size = await file.length();
+    _bySize.putIfAbsent(kind, () => {}).putIfAbsent(size, () => []).add((
+      id,
+      path,
+    ));
+  }
+
+  Future<int?> find(String kind, String path) async {
+    final candidates = _bySize[kind]?[await File(path).length()];
+    if (candidates == null) return null;
+    final hash = await _hash(path);
+    for (final (id, other) in candidates) {
+      if (await _hash(other) == hash) return id;
+    }
+    return null;
+  }
+
+  Future<Digest> _hash(String path) async =>
+      _hashes[path] ??= await sha256.bind(File(path).openRead()).first;
+}
+
+/// Rewrites the ids a diary page refers to (photos, voice notes, custom
+/// stickers `c:<id>`) after a restore (spec 020). Elements whose photo or
+/// voice note is missing are dropped.
+String? remapNotesJson(
+  String? json, {
+  required Map<int, int> media,
+  required Map<int, int> voice,
+  required Map<int, int> stickers,
+}) {
+  if (json == null || json.isEmpty) return json;
+  final Map<String, Object?> map;
+  try {
+    map = jsonDecode(json) as Map<String, Object?>;
+  } on FormatException {
+    return null;
+  }
+  final out = <Map<String, Object?>>[];
+  for (final raw in (map['elements'] as List? ?? const [])) {
+    final e = Map<String, Object?>.from(raw as Map);
+    final mediaId = e['mediaId'];
+    if (mediaId is int) {
+      final to = media[mediaId];
+      if (to == null) continue;
+      e['mediaId'] = to;
+    }
+    final voiceId = e['voiceId'];
+    if (voiceId is int) {
+      final to = voice[voiceId];
+      if (to == null) continue;
+      e['voiceId'] = to;
+    }
+    final sticker = e['sticker'];
+    if (sticker is String && sticker.startsWith('c:')) {
+      final to = stickers[int.tryParse(sticker.substring(2))];
+      if (to == null) continue;
+      e['sticker'] = 'c:$to';
+    }
+    out.add(e);
+  }
+  map['elements'] = out;
+  return jsonEncode(map);
 }
 
 /// Appends the diary page elements of [from] below those of [into].

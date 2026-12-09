@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v2.2 — under discussion |
+| Status | Draft v2.3 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-09 |
 | Owner | (fill in the product owner's name) |
@@ -40,9 +40,10 @@ The concept is like a **diary + photo album**: every moment keeps the story/cont
 - Group by Moment and Group by Tag views.
 - Moment notes: a canvas-style diary page (template / free) containing photos, text, stickers, doodles, voice notes.
 - Local storage (database + media files).
-- Backup & restore via Google Sign-In.
+- Offline backup & restore with an encrypted backup file (FR-09a, spec 020).
 
 ### 3.2 Next Phase Candidates
+- Backup & restore via Google Sign-In (postponed — F-27).
 - Backup to Telegram (needs discussion — see section 7.2).
 - Additional features not yet mentioned (to be added).
 
@@ -229,7 +230,16 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - Media files in the app's private directory.
 - Data remains available without internet.
 
-### FR-09 — Backup & Restore via Google Sign-In
+### FR-09a — Offline Backup File (spec 020)
+- Settings → **Back up now**: one file `moments-backup-<date>.moments` with all moments, tags, photos, videos, diary pages, custom stickers, voice notes, note colors and PINs.
+- Encrypted with a **backup password** (required, at least 8 characters, cannot be recovered): AES-256-GCM, key from PBKDF2-HMAC-SHA256.
+- The user chooses where it is saved (Android file picker: Download, SD card, a cloud drive app). Files outside the app survive uninstalling.
+- **Restore** from Settings or from the empty Home after a reinstall: pick the file, enter the password; the file is fully checked before anything changes.
+- When the phone already has data: **Merge** (same name + date joined, identical files kept once) or **Replace** (everything on the phone is deleted first).
+- Reminder on Home when the last backup is older than 14 days (Later = 7 days; can be turned off).
+- No internet permission needed. Android Auto Backup is turned off.
+
+### FR-09 — Backup & Restore via Google Sign-In (postponed)
 - Google login is optional, not required to use the app.
 - Back up database + media to the user's own Google Drive.
 - Restore to a new device / after reinstalling.
@@ -386,7 +396,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | NFR-02 | Privacy | No analytics/tracking/ads. No data to the app's own servers. |
 | NFR-03 | Security | Tokens (Google/Telegram) are stored in secure storage (Android Keystore / iOS Keychain). |
 | NFR-04 | Security | *(Proposal)* App lock with PIN/biometrics. |
-| NFR-05 | Security | *(Proposal)* Encrypt backups before upload. |
+| NFR-05 | Security | Backups are encrypted with the user's backup password (AES-256-GCM) — spec 020. |
 | NFR-06 | Performance | Moment/tag lists stay smooth with thousands of items (thumbnails, lazy loading). |
 | NFR-07 | Performance | Tag & moment suggestions appear instantly while typing (< 100 ms, indexed local query). |
 | NFR-08 | Capture speed | From opening the app to the camera being ready ≤ 2 seconds (target). |
@@ -436,10 +446,10 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 3. Which file types may be uploaded? Is there a size limit?
 4. Additional moment fields: location, mood, people, etc.?
 5. Should GPS location be recorded automatically?
-6. Google Drive: backup hidden (`appdata`) or visible in the user's Drive?
-7. Manual backup only, or automatic scheduled (e.g. every night on Wi-Fi)?
+6. Google Drive: backup hidden (`appdata`) or visible in the user's Drive? → postponed with Google backup (F-27).
+7. ~~Manual backup only, or automatic scheduled~~ → decided: manual backup file + reminder after 14 days (F-27).
 8. Telegram: Bot API (B1) or user login (B2)? Part of the MVP?
-9. Is backup encryption with a user password needed?
+9. ~~Is backup encryption with a user password needed?~~ → decided: yes, always required (F-27).
 10. Is an app lock (PIN/biometrics) needed?
 11. ~~App language~~ → decided: English (app UI and all documentation).
 12. ~~App name~~ → decided: **moments**.
@@ -515,6 +525,9 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-08 | Capture button: Chrome-style ring, option C (red / ink / sand) | Feedback F-24 |
 | 2026-12-08 | Capture button = OpenMoji "camera" emoji on a paper circle (replaces the ring) | Feedback F-25 |
 | 2026-12-09 | Photos and videos are taken with the phone's own camera app; the in-app camera is removed (option A) | Feedback F-26: use the phone's camera features (e.g. Infinix AI Camera); smaller app, no CAMERA permission |
+| 2026-12-09 | Google Sign-In backup postponed; offline encrypted backup file first | Feedback F-27: survive uninstall/reinstall without internet or OAuth setup |
+| 2026-12-09 | Backup password always required; Merge or Replace on restore; reminder after 14 days; Android Auto Backup off | Feedback F-27: backups contain locked moments' photos; Auto Backup stops at 25 MB |
+| 2026-12-09 | Release builds signed with one fixed key | A new APK must install over the old one without losing data (spec 019) |
 
 ---
 
@@ -544,3 +557,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2.0 | 2026-12-08 | Specs 014–017 implemented: sticky-note colors & swipe, delete keeps media, PIN lock, tag filter, multi-select, black-hole animation, capture ring |
 | 2.1 | 2026-12-08 | Capture button: OpenMoji camera (F-25) |
 | 2.2 | 2026-12-09 | FR-01: capture with the phone's camera app, in-app camera removed (F-26, spec 018) |
+| 2.3 | 2026-12-09 | FR-09a offline backup & restore (F-27, spec 020); release signing (spec 019); Open Questions 6, 7, 9 |

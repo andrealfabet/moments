@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app.dart';
 import '../../core/dates.dart';
 import '../../core/text.dart';
+import '../../data/backup/backup_service.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -10,10 +11,12 @@ import '../../widgets/black_hole.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/capture_button.dart';
 import '../../widgets/media_thumb.dart';
+import '../backup/backup_screens.dart';
 import '../capture/capture_flow.dart';
 import '../lock/lock_flow.dart';
 import '../moment/new_moment_screen.dart';
 import '../search/search_screen.dart';
+import '../settings/settings_screen.dart';
 import '../tag/tag_detail_screen.dart';
 import 'note_color_sheet.dart';
 import 'note_colors.dart';
@@ -74,7 +77,20 @@ class _HomeScreenState extends State<HomeScreen> {
     moments: await _repo.momentSummaries(),
     tags: await _repo.tagSummaries(),
     draftCount: (await _repo.draftItems()).length,
+    reminder: await BackupService.instance.reminder(),
   );
+
+  void _openSettings() =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))
+          .then((_) => _reload());
+
+  Future<void> _snoozeReminder() async {
+    await BackupService.instance.snoozeReminder();
+    _reload();
+  }
+
+  void _backUp() => openBackup(context).then((_) => _reload());
 
   void _openCapture() => openCapture(context);
 
@@ -148,8 +164,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: _ViewSwitcher(
                     value: _view,
                     onChanged: (v) => setState(() => _view = v),
-                    trailing: _view == _HomeView.moments
-                        ? IconButton(
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_view == _HomeView.moments)
+                          IconButton(
                             tooltip: _layout == MomentLayout.grid
                                 ? 'Show as list'
                                 : 'Show as grid',
@@ -159,8 +178,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ? Icons.view_agenda_outlined
                                   : Icons.grid_view,
                             ),
-                          )
-                        : null,
+                          ),
+                        IconButton(
+                          tooltip: 'Settings',
+                          onPressed: _openSettings,
+                          icon: const Icon(Icons.settings_outlined),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 if (data != null && data.draftCount > 0)
@@ -171,10 +196,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       onDiscard: () => _confirmDiscardDraft(data.draftCount),
                     ),
                   ),
+                if (data != null && data.reminder != null)
+                  SliverToBoxAdapter(
+                    child: _BackupBanner(
+                      text: data.reminder!.text,
+                      onLater: _snoozeReminder,
+                      onBackUp: _backUp,
+                    ),
+                  ),
                 if (data == null)
                   const SliverFillRemaining(child: SizedBox.shrink())
                 else if (_view == _HomeView.moments)
-                  _MomentList(items: data.moments, layout: _layout)
+                  _MomentList(
+                    items: data.moments,
+                    layout: _layout,
+                    offerRestore: data.tags.isEmpty && data.draftCount == 0,
+                  )
                 else
                   _TagGrid(items: data.tags),
                 const SliverToBoxAdapter(child: SizedBox(height: 140)),
@@ -194,11 +231,13 @@ class _HomeData {
     required this.moments,
     required this.tags,
     required this.draftCount,
+    required this.reminder,
   });
 
   final List<MomentSummary> moments;
   final List<TagSummary> tags;
   final int draftCount;
+  final BackupReminder? reminder;
 }
 
 class _ViewSwitcher extends StatelessWidget {
@@ -311,25 +350,137 @@ class _DraftBanner extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.text});
+/// Backup reminder (spec 020): Later snoozes it for a week.
+class _BackupBanner extends StatelessWidget {
+  const _BackupBanner({
+    required this.text,
+    required this.onLater,
+    required this.onBackUp,
+  });
 
   final String text;
+  final VoidCallback onLater;
+  final VoidCallback onBackUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          border: Border.all(color: scheme.outline),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text)),
+              TextButton(onPressed: onLater, child: const Text('Later')),
+              TextButton(onPressed: onBackUp, child: const Text('Back up')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown on an empty Home after a (re)install: restore from a backup file.
+class _RestoreCard extends StatelessWidget {
+  const _RestoreCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border.all(color: scheme.outline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Have a backup?',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Bring back your moments, tags and photos from a backup file.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () => openRestore(context),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                foregroundColor: scheme.onSurface,
+                side: BorderSide(color: scheme.outline),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              icon: const Icon(Icons.download, size: 20),
+              label: const Text('Restore from backup'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.text, this.action});
+
+  final String text;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     return SliverFillRemaining(
       hasScrollBody: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(40, 48, 40, 160),
+        padding: EdgeInsets.fromLTRB(
+          action == null ? 40 : 32,
+          48,
+          action == null ? 40 : 32,
+          160,
+        ),
         child: Center(
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.5,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+              ),
+              if (action != null) ...[const SizedBox(height: 40), action!],
+            ],
           ),
         ),
       ),
@@ -342,10 +493,17 @@ class _EmptyState extends StatelessWidget {
 /// notes can be swiped for Lock / Delete and long-pressed to pick their
 /// color (spec 014).
 class _MomentList extends StatefulWidget {
-  const _MomentList({required this.items, required this.layout});
+  const _MomentList({
+    required this.items,
+    required this.layout,
+    this.offerRestore = false,
+  });
 
   final List<MomentSummary> items;
   final MomentLayout layout;
+
+  /// Nothing on the phone at all: offer "Restore from backup" (spec 020).
+  final bool offerRestore;
 
   @override
   State<_MomentList> createState() => _MomentListState();
@@ -417,9 +575,9 @@ class _MomentListState extends State<_MomentList> {
   Widget build(BuildContext context) {
     final items = widget.items;
     if (items.isEmpty) {
-      return const _EmptyState(
-        text:
-            'No moments yet.\nTap the record button to capture your first one.',
+      return _EmptyState(
+        text: 'No moments yet.\nTap the camera to capture your first one.',
+        action: widget.offerRestore ? const _RestoreCard() : null,
       );
     }
     if (widget.layout == MomentLayout.list) {

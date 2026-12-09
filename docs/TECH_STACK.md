@@ -71,7 +71,9 @@ flutter run            # to a connected Android phone/emulator
 | `intl` | ^0.20.3 | Date formatting, English locale | Official Dart package |
 | `record` | ^7.2.0 | Record voice notes (AAC `.m4a`) | Native MediaRecorder, lightweight; playback uses the existing `video_player` |
 | `gal` | ^3.0.1 | Save page exports to the gallery | MediaStore; no permission on Android 11+ |
-| `crypto` | ^3.0.8 | SHA-256 for the moment PIN hash (spec 015) | Official Dart package, tiny |
+| `crypto` | ^3.0.8 | SHA-256 for the moment PIN hash (spec 015) and duplicate detection on restore (spec 020) | Official Dart package, tiny |
+| `cryptography` | ^2.9.0 | Backup encryption: AES-256-GCM, PBKDF2-HMAC-SHA256 (spec 020) | Maintained, audited API; pure Dart fallback |
+| `cryptography_flutter` | ^2.3.4 | Native (Android) AES for large backups | Same API, much faster than pure Dart |
 | `flutter_svg` | ^2.5.1 | Renders OpenMoji SVG stickers | Pure Dart, vector rendering, works offline |
 | `share_plus` | ^13.3.1 | Share page exports via the share sheet | The most common Flutter community plugin |
 
@@ -130,6 +132,7 @@ lib/
 ```
 - Camera files (returned by the phone's camera app into the app cache) are **moved** (not copied) to `media/` immediately → the draft is safe if the app is closed. A shot returned after Android stopped the app is recovered on the next start (`retrieveLostData`).
 - Gallery files are **copied** to `media/` so they remain even if the original file is deleted.
+- `restore_tmp/` exists only during a restore (decrypted backup, removed afterwards). Backup files themselves live wherever the user saved them (spec 020).
 
 ### 5.2 Database schema (v1)
 | Table | Key columns | Notes |
@@ -140,7 +143,7 @@ lib/
 | `media_tags` | media_id, tag_id | Composite PK, `ON DELETE CASCADE` |
 | `stickers` (v2) | id, path, created_at | Self-made stickers (PNG in `stickers/`), spec 006 |
 | `voice_notes` (v3) | id, moment_id, path, duration_ms, waveform (JSON), created_at | Diary page voice recordings (`.m4a` in `media/`), spec 007 |
-| `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012), `diary.recent_stickers` (JSON list, spec 013) |
+| `settings` (v4) | key, value | Small preferences: `home.moment_layout` (spec 009), `diary.recent_colors` (JSON list, spec 012), `diary.recent_stickers` (JSON list, spec 013), `backup.last_at`, `backup.last_bytes`, `backup.reminder`, `backup.snooze_until` (spec 020) |
 | `moments.notes_text` (v5) | plain text of the diary page | Kept in sync with `notes`; used by search, spec 010 |
 | `moments` (v6) | `note_color`, `pin_hash`, `pin_salt`, `lock_fails`, `lock_first_fail_at`, `lock_level`, `lock_until` | Note color (spec 014), PIN lock & lockout (spec 015) |
 | `media.moment_id` | may be `NULL` when not a draft | Media kept after its moment was deleted ("No moment", spec 014) |
@@ -157,6 +160,8 @@ Foreign keys enabled (`PRAGMA foreign_keys = ON`). Schema changes use `onUpgrade
 | `minSdk` | **26** (Android 8.0) | Full vector adaptive icon without PNG; reaches >95% of active devices |
 | `targetSdk` / `compileSdk` | Flutter default | Follows the latest SDK |
 | Release | `isMinifyEnabled = true`, `isShrinkResources = true` | Small APK size (NFR-11) |
+| Auto Backup | `android:allowBackup="false"` — the app has its own backup file (spec 020) | Android's 25 MB limit could restore the database without its photos |
+| Platform channel | `moments/backup_documents` in `MainActivity.kt` — Storage Access Framework create/open + streamed read/write (spec 020) | No storage permission, no temporary copies |
 | Signing | One release key (RSA 4096, alias `moments`) from GitHub Secrets / `android/key.properties`; debug key only as fallback (spec 019) | Updates install over the old app and keep the data |
 | Distribution | App Bundle (`.aab`) → split per ABI automatically by the Play Store | Small download |
 

@@ -9,7 +9,7 @@ import 'notes_text.dart';
 /// v4: settings (small key-value preferences, e.g. home layout)
 /// v5: moments.notes_text (plain text of the diary page, for search FR-06)
 /// v6: moments.note_color + PIN lock columns (specs 014, 015)
-const _schemaVersion = 6;
+const momentsSchemaVersion = 6;
 
 Future<void> _createV6(DatabaseExecutor db) async {
   for (final column in [
@@ -72,7 +72,7 @@ Future<void> _createV2(DatabaseExecutor db) => db.execute('''
 Future<Database> openMomentsDatabase(String directory) {
   return openDatabase(
     p.join(directory, 'moments.db'),
-    version: _schemaVersion,
+    version: momentsSchemaVersion,
     onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
     onCreate: (db, version) async {
       final batch = db.batch();

@@ -8,6 +8,8 @@ environment:
 
 dependencies:
   crypto: ^3.0.8
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
   flutter:
     sdk: flutter
   flutter_svg: ^2.5.1
