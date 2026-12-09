@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v2.4 — under discussion |
+| Status | Draft v2.5 — under discussion |
 | Created | 2026-12-08 |
 | Last updated | 2026-12-09 |
 | Owner | (fill in the product owner's name) |
@@ -17,10 +17,11 @@
 
 The concept is like a **diary + photo album**: every moment keeps the story/context of what happened, not just the picture. Notes are a canvas-style diary page: users can paste photos anywhere, write, add stickers, doodle, and insert voice notes — like decorating a real diary book (see FR-11).
 
-**Main differentiator from the smartphone's built-in gallery:** the built-in gallery shows photos as one flat timeline by date. This app groups media in **two ways**:
+**Main differentiator from the smartphone's built-in gallery:** the built-in gallery shows photos as one flat timeline by date. This app groups media in **two ways**, and makes the whole gallery searchable by tag:
 
 1. **Group by Moment** — a group defined by the user from the moment the picture is taken (e.g. "Mom's Birthday — 12 Dec 2026").
 2. **Group by Tag** — a dynamic group formed automatically from the tags given to media (e.g. all media tagged `food`, across moments).
+3. **Tag the whole phone gallery** — the default gallery only has albums and date order. In the **Gallery** tab every photo/video on the phone can be tagged and found again by tag; **search is the flagship feature** and stays simple. Nothing is copied: photos stay in the phone's gallery, moments keeps only references and tags (FR-12, spec 022).
 
 ## 2. Core Principles
 
@@ -38,11 +39,15 @@ The concept is like a **diary + photo album**: every moment keeps the story/cont
 - Tags on media, with autocomplete from existing tags.
 - Moments with name + date, with suggestions of existing moments.
 - Group by Moment and Group by Tag views.
+- **Gallery** tab (FR-12): tag every photo/video on the phone (one or many at once), search by tag/moment/album/date, group by Days, Months, Tags or Albums.
+- Photos/videos are **references** to the phone's gallery, not copies (F-29). Gallery v1 = photos + videos only.
 - Moment notes: a canvas-style diary page (template / free) containing photos, text, stickers, doodles, voice notes.
-- Local storage (database + media files).
-- Offline backup & restore with an encrypted backup file (FR-09a, spec 020).
+- Local storage (database + gallery references; app folder only for voice notes, stickers and legacy files).
+- Offline backup & restore with an encrypted backup file (FR-09a, spec 020; format v2 in spec 022).
 
 ### 3.2 Next Phase Candidates
+- Documents (PDF etc.) in Gallery via folder access (SAF) (F-29).
+- On-device auto-tag suggestions (e.g. ML Kit) (F-29).
 - Backup & restore via Google Sign-In (postponed — F-27).
 - Backup to Telegram (needs discussion — see section 7.2).
 - Additional features not yet mentioned (to be added).
@@ -56,26 +61,29 @@ The concept is like a **diary + photo album**: every moment keeps the story/cont
 ## 4. Concepts & Data Structure
 
 ```
-Moment (name + date)             Tag (lowercase, unique)
- ├── Notes (rich text + sticker)      │
- ├── Metadata                         │  many-to-many
- └── Media ───────────────────────────┘
-      photo / video / file
+Moment (name + date)                Phone gallery (MediaStore)
+ ├── Notes (rich text + sticker)          │ reference (no copy)
+ ├── Metadata                             ▼
+ └── Moment item (media) ──────────► Asset (photo / video)
+      many-to-many via moment items       │  many-to-many
+                                          ▼
+                                     Tag (lowercase, unique)
 ```
 
 | Entity | Main attributes | Rules |
 |---|---|---|
 | **Moment** | id, name, moment date, notes (rich text document, stored as JSON), cover media, created_at, updated_at | Unique identity = **name + date**. Same name with a different date = a different moment. Moment date defaults to `created_at` and can be changed by the user. Moments are **open-ended**: not limited to a time range, media can be added at any time. |
-| **Media** | id, moment_id, type (photo/video/file), local path, capture time, caption (optional) | A media item belongs to **one** moment. It **must** have a moment. Items of a deleted moment move to the system moment **Unsorted** (FR-07). |
-| **Tag** | id, name | Always **lowercase**, trimmed, spaces replaced with `-` (dash). Tag names are unique. Every media item **must** have at least 1 tag. |
-| **MediaTag** | media_id, tag_id | One media item can have many tags; one tag can be used by many media items. |
+| **Asset** | id, source (gallery / app), gallery id, type (photo/video/file), file name, album, taken time, size, fingerprint, missing since | A **reference** to a photo/video in the phone's gallery (local index, metadata only, no pixels). Legacy `file` items stay app-owned. An asset deleted from the gallery shows as **Missing** in its moments (FR-12). |
+| **Moment item** (`media`) | id, moment_id, asset_id, draft flag, order, caption (optional) | Links a moment to an asset. One asset can be in **several** moments (once per moment). Removing a moment item never deletes the gallery file (FR-07). |
+| **Tag** | id, name | Always **lowercase**, trimmed, spaces replaced with `-` (dash). Tag names are unique. Every item saved through capture **must** have at least 1 tag; gallery photos may be untagged. A tag that no asset uses is deleted. |
+| **AssetTag** | asset_id, tag_id | Tags belong to the **asset** (the photo), not to a moment item: the same tags everywhere. One asset can have many tags; one tag can be used by many assets. |
 | **NotePage** | Stored as JSON in the `moments.notes` column (not a separate table): mode, template_id, elements | **One per moment.** Each element: type, x, y, width, height, rotation, layer order (z), data (text / media_id / sticker_id / stroke / audio). |
 | **Sticker** | id, source (built-in / self-made), pack, name, asset path | Built-in stickers ship with the app; self-made stickers from cutouts are stored locally and can be reused. |
 | **VoiceNote** | id, moment_id, audio path, duration, waveform | Stored locally, included in backup. |
 
 **Two ways of grouping:**
 - **Group by Moment** — static, set by the user at capture time. Suited to "events".
-- **Group by Tag** — dynamic, across moments. Suited to "themes" (e.g. `family`, `food`, `cat`).
+- **Group by Tag** — dynamic, across moments and the whole phone gallery (Gallery › Tags). Suited to "themes" (e.g. `family`, `food`, `cat`).
 
 ---
 
@@ -120,7 +128,7 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - **Repeated capture:** the user can keep shooting/recording without being interrupted by any input. All results go into this session's batch.
 - Show a small counter (e.g. "12 items") and a **Done** button to move on to the tag step.
 - *(Proposal)* Before moving on, the user can review the batch and discard unwanted items.
-- Files are copied to the app's internal storage.
+- Shots are saved in the phone's gallery (`DCIM/Camera`); moments keeps only a reference, nothing is copied (FR-01, spec 022).
 
 **Step 3 — Tags (required)**
 - Manual text input.
@@ -188,14 +196,19 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 
 ### FR-01 — Capture Media
 - Take photos and record videos with the phone's own camera app (one shot per launch, collected in the draft — spec 018).
-- Choose files from the gallery/storage (multi-select).
+- Camera shots are saved in the phone's gallery under `DCIM/Camera` (like the phone's camera); the draft keeps a reference, not a copy (spec 022). Capture shows "Shots are saved in your phone's gallery (DCIM/Camera)."
+- Choose photos/videos from the gallery with the **in-app picker** (same grid as the Gallery tab, album switch, numbered multi-select, **Add (n)**); it replaces the system Photo Picker, which only returns temporary copies, not gallery ids (spec 022). Needs gallery read permission (section 9).
+- Discarding a capture draft removes only the draft links; photos already taken stay in the phone's gallery.
 - Many items per capture session.
 - *(Needs confirmation)* Record audio/voice notes?
 - *(Needs confirmation)* Supported file types and size limit.
 
 ### FR-02 — Tagging
 - As in Step 3 above.
-- Add/remove tags per media item after saving.
+- Tags belong to the **photo/video** (the gallery asset), not to a moment item: the same tags show everywhere, in every moment the photo is in and in Gallery (spec 022).
+- Add/remove tags per item after saving, also in the photo viewer ("Tags" chips with × and **Add tag**).
+- **Tag many at once**: bulk tagging sheet for a selection ("Tag 4 items"): tag on all = filled chip with ✓, on some = dashed chip ("family 2 of 4"); tap a tag = put it on all selected, tap a filled tag = take it off all (FR-12).
+- Capture still requires ≥ 1 tag; photos tagged only in Gallery may stay untagged.
 - *(Proposal)* Tag management page: rename, merge two tags, delete tag.
 
 ### FR-03 — Moments
@@ -206,6 +219,7 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - *(Proposal)* Caption per media item in addition to the moment's main story.
 
 ### FR-04 — Group by Moment View
+- Home has **two tabs: Moments · Gallery** (spec 022). The Tags tab is removed (FR-05).
 - Two layouts, toggled from the Moments tab and remembered (spec 009):
   - **Grid** (default): 2 columns of cover thumbnails with name and "date · n items".
   - **List**: simple sticky-note bullets (pastel notes, no images) with name and "date · n items".
@@ -213,29 +227,44 @@ Goal: the user only has to enter tags and a moment **once** for all the photos/v
 - Moment detail page: all media + story + the tags used within it.
 
 ### FR-05 — Group by Tag View
-- List of all tags with media count and thumbnail.
-- Opening a tag = all media with that tag, grouped by the moment they come from.
-- *(Proposal)* Filter by a combination of tags (e.g. `family` + `food`).
+- Now **Gallery › group by Tags** (spec 022); the separate Tags tab is removed.
+- An "Untagged" card first (count + **Tag now**), then each tag as an "album": 2×2 mosaic of the latest 4 items, tag name, count.
+- Opening a tag = **Tag detail**: "n items · m moments", items grouped by the (unlocked) moment they are in, and a last group **Gallery — Not in a moment** for tagged photos in no moment.
+- Combining tags is done with Gallery search (each word narrows — FR-06).
 
 ### FR-06 — Search
 - Search by moment name, tag, and text in notes.
-- Implemented (spec 010): search screen from the Home header; case-insensitive "contains" match on moment names and diary-page text (snippet with highlighted match) and on tags.
+- Implemented (spec 010): search screen from the Home header; case-insensitive "contains" match on moment names and diary-page text (snippet with highlighted match) and on tags. This header search stays on the **Moments** tab only.
+- **Gallery search** (spec 022, the flagship): a big search field on the Gallery tab ("Search tags, moments, dates").
+  - Words are split on spaces; each word matches by **prefix**, case-insensitive, against tag names, unlocked moment names, album names, month names ("dec", "december") and 4-digit years.
+  - Words combine with **AND** (each word narrows the results); recognized words become typed tokens (tag / date / moment / album) with ×.
+  - Start screen: recent searches (max 8) with counts, "Your tags" chips, shortcuts Untagged, Videos, This month.
+  - Suggestions for the word being typed, grouped by Dates, Moments, Tags, Albums (up to 3 each, ranked by item count).
+  - Results grouped by month with item count and sort; **Narrow down** chips = the top tags/moments that co-occur in the current result.
+  - A locked moment's name, notes and diary text never appear in Gallery search or suggestions.
 
 ### FR-07 — Delete
-- Delete media together with their files.
-- Deleting a moment deletes its diary page; its items (with their tags) move into one system moment, **Unsorted** — created the first time, reused after that. A moment without items is simply deleted (spec 021).
-- **Unsorted** is always first on Home (grey paper, dashed edge, no date) and last in Tags. It has no diary page, lock, rename or Add media, and is never a capture target. It disappears when it is empty.
-- Deleting **Unsorted** deletes its items and files, and the tags that no other item uses.
-- Exception: the automatic deletion after too many wrong PINs (FR lock, spec 015) deletes the moment with its items.
+Rewritten for spec 022 (F-29): moments works on **references only** and **never deletes a file from the phone's gallery**.
+- **Remove from moment** (moment detail, multi-select): removes only the links. Dialog "Remove 3 items from this moment?" / "They stay in Gallery with their tags, and in your phone's gallery." / "Only this moment changes." — **Cancel** / **Remove**.
+- **Delete moment**: deletes the moment, its diary page and voice notes; its photos stay in Gallery with their tags (and in the phone's gallery). Dialog: "\"Concert night\" and its diary page will be deleted. Its 4 photos stay in Gallery with their tags, and in your phone's gallery."
+- The **Unsorted** moment (spec 021) is removed; the upgrade dissolves an existing Unsorted moment (its item links are removed; assets and tags stay).
+- Gallery selection has no delete (Tag / Add to moment only).
+- **Deleted in the phone's gallery** (detected by sync, FR-12): the photo is removed from all its tags at once; a tag no other item uses is deleted; in a moment it shows as a **Missing** item (dashed tile, "Missing"; subtitle "8 items · 2 missing"); a snackbar names the count and the removed tags. Missing item sheet: **Remove from moment** / **Keep as missing**.
+- A photo moved to the gallery's **trash** counts as deleted (Missing). Restored from the trash, it comes back in its moments by itself, **without its tags**.
+- The automatic deletion after too many wrong PINs (spec 015) deletes the moment and its links only; the photos stay in the phone's gallery.
 - *(Proposal)* "Recently Deleted" / temporary trash.
 
 ### FR-08 — Local Storage
-- Local database (e.g. SQLite) for Moment, Media, Tag, MediaTag.
-- Media files in the app's private directory.
+- Local database (SQLite) for Moment, Moment item, Asset, Tag, AssetTag.
+- Photos and videos stay in the **phone's gallery**; the database keeps a local index of the gallery (metadata only, no pixels) and references to it — no duplicate copies (spec 022).
+- The app's private folder holds only voice notes, custom stickers and legacy `file` items.
+- One-time upgrade: existing app copies of photos/videos are **moved** (not copied) into the gallery album `Pictures/moments`; each app copy is deleted after the move is verified. Resumable if the app closes ("Moving photos to your gallery" screen).
 - Data remains available without internet.
 
 ### FR-09a — Offline Backup File (spec 020)
-- Settings → **Back up now**: one file `moments-backup-<date>.moments` with all moments, tags, photos, videos, diary pages, custom stickers, voice notes, note colors and PINs.
+- Settings → **Back up now**: one file `moments-backup-<date>.moments` with all moments, tags, diary pages, custom stickers, voice notes, note colors, settings and PINs, plus a **link** to each photo and video (with a fingerprint).
+- **Backup format v2** (spec 022): photos and videos are **not** in the file; they stay in the phone's gallery and are protected by the gallery's own cloud backup (e.g. Google Photos). On restore, moments **re-matches** each link in the phone's gallery (file name + size + taken time, then fingerprint); not found = **Missing**. Result screen: "Found in your gallery 212 of 220"; missing items are found on a later start once restored to the gallery.
+- Backup format v1 files (with media) can still be restored: their photos/videos are written into the gallery album `Pictures/moments`.
 - Encrypted with a **backup password** (required, at least 8 characters, cannot be recovered): AES-256-GCM, key from PBKDF2-HMAC-SHA256.
 - The user chooses where it is saved (Android file picker: Download, SD card, a cloud drive app). Files outside the app survive uninstalling.
 - **Restore** from Settings or from the empty Home after a reinstall: pick the file, enter the password; the file is fully checked before anything changes.
@@ -312,6 +341,39 @@ Notes are the **diary page** of a moment — like sticking photos into a book an
 - The page is stored as a JSON document (list of elements + properties); the text inside it is indexed for search (FR-06).
 - Runs fully offline.
 
+### FR-12 — Gallery (spec 022, F-29)
+The **Gallery** tab on Home shows every photo and video on the phone so they can be tagged and found again by tag. Nothing is copied: moments keeps a local index of the gallery and the tags.
+
+#### FR-12.1 Screens
+| Screen | Detail |
+|---|---|
+| **Allow access** | Shown before the permission is given: "Tag your whole gallery", 3 short points (tag any photo, find by tag, nothing is copied), note "If you allow only some photos, the Gallery tab shows only those.", button **Allow access**. |
+| **Gallery grid** | Search field (FR-06); **Days · Tags · Albums** + sort button; 4-column edge-to-edge grid grouped by day; the day header shows that day's moment name(s) or the item count. Tagged tiles show a small pill with the tag count; videos show a play icon. |
+| **Sort and group sheet** | Group by **Days**, **Months**, **Tags** (each tag as an album, Untagged first), **Albums** (folders on the phone, e.g. Camera, WhatsApp). Order: **Newest first** / **Oldest first**. Remembered in settings. |
+| **Untagged** | Card first in group by Tags: "Untagged — n items without a tag" + **Tag now** (opens the untagged items). |
+| **Tag detail** | See FR-05. |
+| **Select** | Long-press selects; "n selected" + **Select day**; bottom bar **Tag** + **Add to moment**. No delete. |
+| **Tag many at once** | Sheet "Tag n items" — see FR-02; same tag normalization and autocomplete as capture. |
+| **Photo viewer** | Date/time title; panel with "Tags" (× and **Add tag**), "In moments" (unlocked moments, tap opens the moment), **Add to moment**; footer file name · album folder · size. |
+
+#### FR-12.2 Sync and deletion detection
+- First permission grant: full scan of the phone's gallery (metadata only), with progress on the Gallery tab.
+- After that, **incremental** sync on app start, on resume and on gallery change events while the app is open (debounced). No background process.
+- New and changed items are added to the index; items gone from the gallery (or in its trash) are handled as in FR-07 (tags removed, unused tags deleted, Missing in moments, one snackbar per sync).
+- Android cannot notify a closed app: deletions made while moments is closed are detected at the next start/resume.
+
+#### FR-12.3 Permission and partial access
+- Gallery read permission is asked from **Allow access** (and from Capture › Gallery). If the user allows only some photos, the Gallery tab shows only those.
+- Without the permission: Moments and capture keep working (own camera shots and moved items stay readable on Android 10+); the Gallery tab shows the access screen.
+
+#### FR-12.4 Locked moments
+- A locked moment's items still appear in the Gallery tab (they are in the phone's gallery anyway).
+- A locked moment's name, notes and diary text never appear in Gallery search, suggestions, Tag detail groups or the viewer (shown as "In a locked moment").
+- The lock (set PIN) screen says: "The PIN hides this moment inside moments only. Its photos and videos stay visible in your phone's gallery."
+
+#### FR-12.5 Scope v1
+- Photos and videos only. Documents (via folder access) and on-device auto-tag suggestions are next-phase candidates (section 3.2).
+
 ---
 
 ## 7. Backup Details (Discussion Material)
@@ -381,14 +443,17 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 |---|---|---|
 | Camera | Held by the phone's camera app, not by moments (spec 018) | No |
 | Microphone | Record sound in videos and voice notes in notes | Yes (when recording) |
-| Media / file access (photo picker) | Upload files from the gallery | Yes (when uploading) |
+| Gallery read: `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (Android 13+), `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+, partial access), `READ_EXTERNAL_STORAGE` (Android ≤ 12, maxSdk 32) | Gallery tab (index, tag, search) and the in-app picker (FR-12, spec 022) | Yes (for Gallery / picking); asked from **Allow access** |
+| Storage write: `WRITE_EXTERNAL_STORAGE` (maxSdk 29, already declared) | Save camera shots into the gallery on Android 8–9; Android 10+ needs no permission for the app's own inserts | Android 8–9 only |
 | Internet | **Only** for backup/restore | Only when backing up |
 | Location | If moments store a location (GPS does not need internet) | Needs confirmation |
 
 **Technical notes:**
 - On **Android**, the `INTERNET` permission is all-or-nothing — it cannot be restricted per domain at the OS level. The "internet only for backup" restriction is guaranteed at the app level: no analytics/ads SDKs, network calls only in the backup module.
 - On **iOS** there is no internet permission; the same principle applies at the code level.
-- Use the Android Photo Picker so full storage access is not needed.
+- The Android Photo Picker is no longer used (spec 022): it only returns temporary copies, not gallery ids, so references and tags on gallery photos are not possible. moments reads the gallery through MediaStore with the read permissions above; with partial access it sees only the photos the user allowed.
+- Without the gallery permission, Moments and capture keep working; only the Gallery tab shows the access screen.
+- Still no `INTERNET` and no `CAMERA` permission.
 
 ---
 
@@ -409,7 +474,10 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | NFR-11 | Lightweight | Play Store download size target **< 25 MB** (App Bundle, split per ABI). As few dependencies as possible. |
 | NFR-12 | Lightweight | Cold start < 2 seconds on a mid-range phone; memory usage while browsing < 200 MB. |
 | NFR-13 | Lightweight | Images are always decoded at their display size (thumbnail), not full resolution; videos are only played when opened. |
-| NFR-14 | Lightweight | No background processes except user-scheduled backups. |
+| NFR-14 | Lightweight | No background processes except user-scheduled backups. Gallery sync runs only while the app is open (NFR-16). |
+| NFR-15 | Performance | Gallery search and grouping are one indexed local SQLite query: < 100 ms on 50,000 gallery items, no internet. |
+| NFR-16 | Performance | Gallery sync is incremental (only new/changed/deleted items since the last sync), on app start, on resume and on gallery change events while open; full scan only on the first permission grant. No background process. |
+| NFR-17 | Storage | No duplicate copies of photos/videos: moments keeps references and a metadata-only index (a few MB for 50,000 items); the one-time upgrade moves old copies instead of copying them. |
 
 ---
 
@@ -461,7 +529,7 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 14. Is a **Collection/Album** level above moments needed, or are Moment + Tag enough? (Proposal: Moment + Tag is enough for the MVP.)
 15. Is a caption per media item needed in the MVP, or is a story per moment enough?
 16. Flow A: tags first then moment (as in the current flow), or moment first? *(Consideration: choosing the moment first can provide tag suggestions from that moment.)*
-17. Flow B: does "choose photos" only pick from the device gallery, or also from media **already in the app** (moving it from another moment)?
+17. Flow B: does "choose photos" only pick from the device gallery, or also from media **already in the app** (moving it from another moment)? → answered by F-29: photos are picked from the phone's gallery with the **in-app picker**; since items are references, the same photo can be added to several moments without moving or copying it (spec 022).
 18. ~~Sticker placement~~ → decided: free (canvas).
 19. ~~Sticker sources~~ → decided: built-in pack + self-made from photo object cutouts.
 20. ~~Other notes content~~ → decided: doodles, voice notes (playable widget), photos.
@@ -474,7 +542,8 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 27. ~~Dark theme "Dim"~~ → decided: approved and implemented (spec 011).
 28. ~~Diary editing improvements~~ → decided: approved and implemented (spec 012): two-finger rotate anywhere, Mirror / Mirror copy, 30-color palette with recent colors.
 29. ~~OpenMoji sticker library~~ → decided: approved and implemented (spec 013): all OpenMoji stickers with categories, search, recent, skin tones and Credits.
-30. ~~Feedback F-15 … F-24~~ → decided: approved with capture button **option C** and implemented (specs 014–017). Defaults applied where not specified: lockout 30 s → 45 s → 60 s then automatic deletion **including photos**; a locked moment's photos are hidden from Tags, Search and covers; one PIN per moment.
+30. ~~Feedback F-15 … F-24~~ → decided: approved with capture button **option C** and implemented (specs 014–017). Defaults applied where not specified: lockout 30 s → 45 s → 60 s then automatic deletion **including photos**; a locked moment's photos are hidden from Tags, Search and covers; one PIN per moment. *(Changed by F-29: the automatic deletion removes the moment and its links only, photos stay in the phone's gallery; a locked moment's photos stay visible in Gallery, only its name, notes and diary text are hidden.)*
+31. ~~Feedback F-29~~ → decided: approved (spec 022). Photos/videos are **references** to the phone's gallery, never copied; camera shots go to `DCIM/Camera`; old app copies are moved once into `Pictures/moments`. New **Gallery** tab (Home = Moments · Gallery; Tags tab removed): tag every photo/video, bulk tagging, search (flagship; words narrow with AND), group by Days/Months/Tags/Albums. Tags belong to the photo; one photo can be in several moments. moments never deletes gallery files; gallery deletions → Missing in moments + tag cleanup. **Unsorted** removed. Backup v2 = data + links, re-matched on restore. PIN lock hides the moment inside moments only. v1 = photos + videos; documents and auto-tag suggestions later.
 ---
 
 ## 13. Decision Log
@@ -533,6 +602,16 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2026-12-09 | Backup password always required; Merge or Replace on restore; reminder after 14 days; Android Auto Backup off | Feedback F-27: backups contain locked moments' photos; Auto Backup stops at 25 MB |
 | 2026-12-09 | Release builds signed with one fixed key | A new APK must install over the old one without losing data (spec 019) |
 | 2026-12-09 | Deleted moments' items move into one "Unsorted" moment (first on Home); deleting Unsorted deletes the items and only unused tags; replaces "No moment" in Tags | Feedback F-28: items stay findable on Home, real deletion is one explicit step |
+| 2026-12-09 | Photos/videos are references to the phone's gallery, not copies; camera shots saved in `DCIM/Camera` | Feedback F-29: no duplicate storage; photos belong in the phone's default gallery |
+| 2026-12-09 | Removing items, deleting a moment or the PIN-lockout auto-delete remove only moments data/links; moments never deletes a gallery file | F-29 owner decision: the gallery is the user's; moments only adds tags and grouping |
+| 2026-12-09 | Existing app copies are moved once into the gallery album `Pictures/moments`; the app copy is deleted after the move is verified | F-29 owner decision: moved, not copied, so storage does not grow |
+| 2026-12-09 | Backup file = data + links + tags (format v2); photos/videos re-matched in the gallery on restore, not found = Missing | F-29 owner decision: photos are protected by the gallery's own cloud backup (e.g. Google Photos); small backup file |
+| 2026-12-09 | PIN lock hides the moment inside moments only; its photos stay visible in the phone's gallery and the Gallery tab (said on the lock screen) | F-29 owner decision: the photos live in the phone's gallery anyway |
+| 2026-12-09 | Home has two tabs, **Moments · Gallery**; the Tags tab is removed (tags live in Gallery › Tags) | F-29 owner decision: tag the whole phone gallery; the default gallery only has albums and date order |
+| 2026-12-09 | Tags belong to the photo (gallery asset), not to a moment item; one photo can be in several moments | F-29 owner decision: same tags everywhere, no duplication |
+| 2026-12-09 | Gallery v1 = photos + videos; documents (folder access) and on-device auto-tag suggestions are later phases | F-29 owner decision: keep v1 small |
+| 2026-12-09 | The **Unsorted** moment is removed: deleting a moment keeps its photos in Gallery with their tags; the upgrade dissolves an existing Unsorted | F-29 owner decision: a deleted moment's photos stay findable in Gallery (and the phone's gallery), replacing F-28's Unsorted |
+| 2026-12-09 | Claude's defaults accepted with the design approval: `DCIM/Camera` / `Pictures/moments`; trash = deleted, restored from trash comes back without tags; search words AND + prefix (tag filter chips dropped); header search on Moments tab only; legacy `file` items stay app-owned; locked moments' names/notes hidden in Gallery; remove-items dialog; capture still needs ≥ 1 tag and a moment; discarding a draft removes only links | Approved together with the F-29 design (spec 022); owner may change them |
 
 ---
 
@@ -564,3 +643,4 @@ Target: **minimalist, easy on the eyes, does not feel like "AI slop"/a generic t
 | 2.2 | 2026-12-09 | FR-01: capture with the phone's camera app, in-app camera removed (F-26, spec 018) |
 | 2.3 | 2026-12-09 | FR-09a offline backup & restore (F-27, spec 020); release signing (spec 019); Open Questions 6, 7, 9 |
 | 2.4 | 2026-12-09 | FR-07: Unsorted moment for deleted moments' items (F-28, spec 021) |
+| 2.5 | 2026-12-09 | F-29: gallery references (no copies), Gallery tab with tagging and search (FR-12), Unsorted and the Tags tab removed (spec 022) |
