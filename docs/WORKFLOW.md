@@ -47,14 +47,14 @@ Exceptions — pure bug fixes with no visible change (crash, failing test, build
 - [ ] `dart format lib test` and `flutter analyze` clean.
 - [ ] Tests added/updated for logic (they run in CI).
 - [ ] Work committed on its own branch (one commit per task or phase) and a pull request opened to `main`.
-- [ ] CI green on the pull request; the owner approves and merges.
+- [ ] The owner approves and merges the pull request; CI is green on `main` after the merge.
 
 ## 4. Verification
 
 - Local machine: `dart format` and `flutter analyze` only (company App Control blocks Flutter engine executables).
 - CI (GitHub Actions, `.github/workflows/android.yml`): analyze, tests and release APK build on every push to `main`.
-- CI also runs on every pull request (and every push to it).
-- A task is not considered verified until its CI run is green.
+- CI does **not** run on pull requests. It runs when a pull request is merged into `main`. To check a branch before merging, start it by hand: Actions › Android build › Run workflow › choose the branch.
+- A task is not considered verified until its CI run on `main` is green; a red run after a merge is fixed right away with a `fix/` branch.
 
 ## 5. Git — branches and pull requests
 
@@ -73,8 +73,8 @@ Every change — new feature, bug fix, docs, CI, anything — goes through its o
 3. **Push the branch** and open a **pull request** to `main`. The agent may push feature branches and create the pull request; it never pushes to `main`.
    - Title: like a commit subject. Description: what changed, why, how to verify, linked spec / feedback ID.
    - A large feature built in phases gets one branch and one pull request, opened as a **draft** after the first phase; each phase is pushed to it, and it is marked ready for review when the last phase is done.
-4. **CI must be green** on the pull request.
-5. **The owner reviews, approves and merges.** The agent never merges, never force-pushes a branch someone reviews, and never rewrites `main`.
+4. **The owner reviews, approves and merges.** CI runs on `main` after the merge (section 4).
+5. **The agent never pushes to `main` and never merges**; it never force-pushes a branch someone reviews and never rewrites `main`.
 6. After the merge: switch back to `main`, pull, delete the local branch, and start the next change from step 1.
 
 - **Never commit `.env.local`** (it holds the repo URL and a GitHub token). Never put the token in remote URLs, logs or output; it may be sent only in an API request header (e.g. to create a pull request).

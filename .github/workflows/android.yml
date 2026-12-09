@@ -1,9 +1,10 @@
 name: Android build
 
 on:
+  # Only when a pull request is merged into main (a push to main), or by hand
+  # (Actions › Run workflow) to check a branch before merging.
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 # Least privilege: the job only reads the repo.
