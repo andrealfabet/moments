@@ -19,6 +19,7 @@ class GalleryFeed extends ChangeNotifier {
   GalleryFeed({
     this.album,
     this.untaggedOnly = false,
+    this.query,
     GalleryOrder initialOrder = GalleryOrder.newest,
   }) : _order = initialOrder {
     _repo.revision.addListener(scheduleRefresh);
@@ -31,6 +32,10 @@ class GalleryFeed extends ChangeNotifier {
 
   /// Only items without a tag.
   final bool untaggedOnly;
+
+  /// Reads the pages instead of the plain gallery query (Gallery search);
+  /// [album] and [untaggedOnly] are then ignored.
+  final GalleryPageQuery? query;
 
   final _repo = MomentsRepository.instance;
 
@@ -143,14 +148,17 @@ class GalleryFeed extends ChangeNotifier {
     }
   }
 
-  Future<List<Asset>> _query({required int offset, required int limit}) =>
-      _repo.galleryAssets(
-        album: album,
-        untaggedOnly: untaggedOnly,
-        order: _order,
-        offset: offset,
-        limit: limit,
-      );
+  Future<List<Asset>> _query({required int offset, required int limit}) {
+    final query = this.query;
+    if (query != null) return query(_order, offset, limit);
+    return _repo.galleryAssets(
+      album: album,
+      untaggedOnly: untaggedOnly,
+      order: _order,
+      offset: offset,
+      limit: limit,
+    );
+  }
 
   /// The loaded items grouped by local day (or by month).
   List<GallerySection> sections({required bool byMonth}) {
@@ -210,6 +218,13 @@ class GalleryFeed extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Reads one page of a [GalleryFeed] in the given order.
+typedef GalleryPageQuery = Future<List<Asset>> Function(
+  GalleryOrder order,
+  int offset,
+  int limit,
+);
 
 /// One day (or month) of the Gallery grid.
 class GallerySection {

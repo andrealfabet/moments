@@ -1844,8 +1844,11 @@ class MomentsRepository {
     final wordLike = '% ${escapeLike(w)}%';
     // Moments: a word of the name starts with it; locked moments never show.
     for (final r in await db.rawQuery(
-      r"SELECT id, name FROM moments WHERE pin_hash IS NULL AND "
+      r"SELECT id, name FROM moments mo WHERE pin_hash IS NULL AND "
       r"(name_key LIKE ? ESCAPE '\' OR name_key LIKE ? ESCAPE '\') "
+      'AND EXISTS (SELECT 1 FROM media m JOIN assets a ON a.id = m.asset_id '
+      "WHERE m.moment_id = mo.id AND m.is_draft = 0 AND a.source = 'gallery' "
+      'AND a.missing_since IS NULL) '
       'ORDER BY moment_date DESC LIMIT 20',
       [like, wordLike],
     )) {
@@ -1857,7 +1860,10 @@ class MomentsRepository {
     final tagWord = normalizeTag(w);
     if (tagWord.isNotEmpty) {
       for (final r in await db.rawQuery(
-        r"SELECT name FROM tags WHERE name LIKE ? ESCAPE '\' "
+        r"SELECT name FROM tags g WHERE name LIKE ? ESCAPE '\' "
+        'AND EXISTS (SELECT 1 FROM asset_tags t JOIN assets a '
+        "ON a.id = t.asset_id WHERE t.tag_id = g.id AND a.source = 'gallery' "
+        'AND a.missing_since IS NULL) '
         'ORDER BY name LIMIT 20',
         ['${escapeLike(tagWord)}%'],
       )) {
@@ -1868,6 +1874,7 @@ class MomentsRepository {
     // Albums.
     for (final r in await db.rawQuery(
       r"SELECT DISTINCT album FROM assets WHERE source = 'gallery' "
+      r"AND missing_since IS NULL "
       r"AND album IS NOT NULL AND (lower(album) LIKE ? ESCAPE '\' "
       r"OR lower(album) LIKE ? ESCAPE '\') LIMIT 20",
       [like, wordLike],
@@ -1892,7 +1899,7 @@ class MomentsRepository {
       SearchKind.album,
     ]) {
       final list = perKindCount[kind] ?? const [];
-      final sorted = [...list]..sort((a, b) => b.count.compareTo(a.count));
+      final sorted = [...list]..sort(_byCountThenLabel);
       result.addAll(sorted.take(perKind));
     }
     return result;
@@ -1943,8 +1950,13 @@ class MomentsRepository {
                 r['n'] as int,
               ),
           ].where((s) => !tokens.contains(s.token) && s.count < total).toList()
-          ..sort((a, b) => b.count.compareTo(a.count));
+          ..sort(_byCountThenLabel);
     return all.take(limit).toList();
+  }
+
+  static int _byCountThenLabel(SearchSuggestion a, SearchSuggestion b) {
+    final byCount = b.count.compareTo(a.count);
+    return byCount != 0 ? byCount : a.token.label.compareTo(b.token.label);
   }
 
   /// The last searches (newest first, at most 8).
@@ -1964,9 +1976,9 @@ class MomentsRepository {
   Future<void> saveRecentSearch(List<SearchToken> tokens) async {
     if (tokens.isEmpty) return;
     final list = await recentSearches();
+    // Tokens combine with AND, so their order does not matter.
     bool same(List<SearchToken> a) =>
-        a.length == tokens.length &&
-        [for (var i = 0; i < a.length; i++) a[i] == tokens[i]].every((x) => x);
+        a.length == tokens.length && a.toSet().containsAll(tokens);
     final next = [tokens, ...list.where((s) => !same(s))].take(8).toList();
     await setSetting(
       recentSearchesKey,
