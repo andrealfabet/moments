@@ -4,6 +4,12 @@ String itemCount(int n) => n == 1 ? '1 item' : '$n items';
 /// "1 moment" / "3 moments".
 String momentCount(int n) => n == 1 ? '1 moment' : '$n moments';
 
+/// "1 tag" / "3 tags".
+String tagCount(int n) => n == 1 ? '1 tag' : '$n tags';
+
+/// "1 diary page" / "3 diary pages".
+String diaryPageCount(int n) => n == 1 ? '1 diary page' : '$n diary pages';
+
 /// "1 element" / "3 elements".
 String elementCount(int n) => n == 1 ? '1 element' : '$n elements';
 
@@ -29,4 +35,18 @@ String formatCount(int n) {
     out.write(s[i]);
   }
   return out.toString();
+}
+
+/// Snackbar after a gallery sync removed items (spec 022), e.g.
+/// "2 photos were deleted from your gallery. Tag "sunset" was removed — no
+/// other item used it." Photos and videos are both called "photos".
+String galleryDeletionMessage(int count, List<String> removedTags) {
+  final head = count == 1
+      ? '1 photo was deleted from your gallery.'
+      : '$count photos were deleted from your gallery.';
+  if (removedTags.isEmpty) return head;
+  final names = removedTags.map((t) => '"$t"').join(', ');
+  return removedTags.length == 1
+      ? '$head Tag $names was removed — no other item used it.'
+      : '$head Tags $names were removed — no other item used them.';
 }

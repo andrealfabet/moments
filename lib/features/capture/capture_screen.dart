@@ -3,18 +3,21 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/text.dart';
+import '../../data/gallery/gallery_capture.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../widgets/capture_button.dart';
 import '../../widgets/media_thumb.dart';
 import 'capture_flow.dart';
+import 'gallery_picker_screen.dart';
 import 'tag_step_screen.dart';
 
 /// Repeated capture into one draft batch (REQUIREMENTS 5.1, Step 2 + 5.3).
 ///
 /// Photos and videos are taken with the phone's own camera app (spec 018,
-/// feedback F-26), one shot per launch; every shot is saved to local storage
-/// immediately as a draft item.
+/// feedback F-26), one shot per launch; every shot is saved into the phone's
+/// gallery (`DCIM/Camera`) immediately and added to the draft (spec 022).
+/// **Gallery** opens the in-app picker.
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key, this.target});
 
@@ -43,23 +46,13 @@ class _CaptureScreenState extends State<CaptureScreen> {
     if (mounted) setState(() => _drafts = items);
   }
 
-  Future<void> _addItem(
-    String path,
-    MediaType type, {
-    bool move = false,
-    String? name,
-  }) async {
-    final item = await _repo.addDraft(
-      path,
-      type: type,
-      move: move,
-      originalName: name,
-    );
-    if (mounted) setState(() => _drafts = [..._drafts, item]);
+  void _append(List<MediaItem> items) {
+    if (items.isEmpty || !mounted) return;
+    setState(() => _drafts = [..._drafts, ...items]);
   }
 
-  /// Opens the phone's camera app; the file it returns is moved into the
-  /// draft (the picker's copy lives in the app cache).
+  /// Opens the phone's camera app; the file it returns (a copy in the app
+  /// cache) is moved into the phone's gallery and added to the draft.
   Future<void> _shoot(MediaType type) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -67,7 +60,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
       final file = type == MediaType.video
           ? await _picker.pickVideo(source: ImageSource.camera)
           : await _picker.pickImage(source: ImageSource.camera);
-      if (file != null) await _addItem(file.path, type, move: true);
+      if (file != null) _append([await captureToGallery(file.path, type)]);
     } on PlatformException catch (e) {
       _toast(
         e.code == 'no_available_camera'
@@ -83,13 +76,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final picked = await _picker.pickMultipleMedia();
-      for (final f in picked) {
-        final type = MediaType.fromPath(f.path) == MediaType.video
-            ? MediaType.video
-            : MediaType.photo;
-        await _addItem(f.path, type, name: f.name);
-      }
+      _append(await openGalleryPicker(context));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -196,6 +183,23 @@ class _CaptureScreenState extends State<CaptureScreen> {
               child: _drafts.isEmpty
                   ? _EmptyDraft(color: muted)
                   : _DraftGrid(items: _drafts, onRemove: _removeDraft),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.image_outlined, size: 16, color: muted),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      "Shots are saved in your phone's gallery (DCIM/Camera).",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -337,7 +341,11 @@ class _DraftGrid extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
-              child: MediaThumb(path: item.path, type: item.type),
+              child: MediaThumb(
+                path: item.path,
+                type: item.type,
+                storeId: item.storeId,
+              ),
             ),
             Positioned(
               top: -8,

@@ -219,6 +219,7 @@ class _MomentResult extends StatelessWidget {
                   : MediaThumb(
                       path: summary.coverPath,
                       type: summary.coverType,
+                      storeId: summary.coverStoreId,
                     ),
             ),
             const SizedBox(width: 14),

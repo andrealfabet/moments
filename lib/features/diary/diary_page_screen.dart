@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/gallery/media_source.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -222,11 +224,11 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
 
   Future<void> _addPhoto() async {
     final photos = _media.values
-        .where((m) => m.type == MediaType.photo)
+        .where((m) => m.type == MediaType.photo && !m.missing)
         .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;
-    final aspect = await imageAspect(picked.path);
+    final aspect = await imageAspect(mediaItemImage(picked, px: 64));
     if (!mounted) return;
     final e = PageElement(
       id: PageElement.newId(),
@@ -258,14 +260,12 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
     double aspect = 1;
     if (choice.createFromPhoto) {
       final photos = _media.values
-          .where((m) => m.type == MediaType.photo)
+          .where((m) => m.type == MediaType.photo && !m.missing)
           .toList();
       final photo = await showPhotoPickSheet(context, photos);
       if (!mounted || photo == null) return;
       final created = await Navigator.of(context).push<CustomSticker>(
-        MaterialPageRoute(
-          builder: (_) => StickerCutoutScreen(photoPath: photo.path),
-        ),
+        MaterialPageRoute(builder: (_) => StickerCutoutScreen(photo: photo)),
       );
       if (!mounted || created == null) return;
       _setCustomStickers(await _repo.customStickers());
@@ -283,7 +283,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
       aspect = builtinStickerById[ref.substring(2)]?.aspect ?? 1;
     } else {
       final path = _customStickers[int.tryParse(ref.substring(2))];
-      if (path != null) aspect = await imageAspect(path);
+      if (path != null) aspect = await imageAspect(FileImage(File(path)));
     }
     if (!mounted) return;
     final e = PageElement(
@@ -412,7 +412,7 @@ class _DiaryPageScreenState extends State<DiaryPageScreen> {
   /// Fills an empty template photo slot, keeping the slot's shape.
   Future<void> _fillSlot(PageElement e) async {
     final photos = _media.values
-        .where((m) => m.type == MediaType.photo)
+        .where((m) => m.type == MediaType.photo && !m.missing)
         .toList();
     final picked = await showPhotoPickSheet(context, photos);
     if (!mounted || picked == null) return;

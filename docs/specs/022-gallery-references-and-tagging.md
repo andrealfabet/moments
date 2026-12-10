@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-09 |
-| Status | In progress — phase 1 done (code, `flutter analyze` clean; tests via CI) |
+| Status | Done — all 6 phases (code, `flutter analyze` clean); tests and build via CI after merge of PR #2 |
 | Requirement | FR-01, FR-02, FR-05, FR-06, FR-07, FR-08, FR-09a, FR-12 |
 | Feedback | F-29 |
 | Supersedes | Spec 021 (Unsorted moment) |
@@ -144,7 +144,7 @@ When a photo is deleted from the phone's gallery, moments notices it, takes it o
 | `media_tags` | Dropped after its rows are moved |
 | Settings keys | `gallery.group` (days \| months \| tags \| albums), `gallery.order` (newest \| oldest), `gallery.recent_searches` (JSON list, max 8), `gallery.last_generation`, `gallery.last_sync_at`, `gallery.migrated` (0/1, plus progress) |
 
-`fingerprint` = `size:taken_at:sha256(first 64 KB)`, computed lazily for assets that are tagged or used by a moment. The full index (not only tagged items) is needed so that search by year / month / album and the "Untagged" count are one indexed SQLite query (< 100 ms on 50,000 items). It holds metadata only, no pixels (a few MB for 50,000 rows).
+`fingerprint` is reserved and not filled in v1: matching by MediaStore id, file name, size and date taken proved enough, and hashing would need reading every file. The full index (not only tagged items) is needed so that search by year / month / album and the "Untagged" count are one indexed SQLite query (< 100 ms on 50,000 items). It holds metadata only, no pixels (a few MB for 50,000 rows).
 
 ### Migration v7 → v8
 **Database part (`onUpgrade`, one transaction):**
@@ -198,7 +198,7 @@ In `MainActivity.kt`, same pattern as `moments/backup_documents` (work on a back
 
 ### Backup format v2
 - Entries: database snapshot, voice notes, custom stickers, legacy `file` items. No photos or videos.
-- Restore imports assets as links and re-matches each one in the phone's gallery: first by `display_name + size + taken_at`, then by `fingerprint`. Not found → Missing. The result screen shows "Found in your gallery X of Y".
+- Restore imports assets as links and re-matches each one in the phone's gallery: first the same MediaStore id with the same `display_name + size`, else `display_name + size + taken_at`, else `display_name + size`. Not found → Missing, keeping its tags and moment links; every later sync links missing restored items whose name + size show up in the gallery. The result screen shows "Found in your gallery X of Y".
 - Format v1 files (with media) still restore: their photos and videos are written into `Pictures/moments` as gallery items.
 
 ### Permissions (`AndroidManifest.xml`)
@@ -268,11 +268,11 @@ In `MainActivity.kt`, same pattern as `moments/backup_documents` (work on a back
 ## Implementation phases
 Each phase is one commit. Per phase: `dart format`, `flutter analyze` locally; tests and APK in CI.
 1. Schema v8 + repository on assets (tags on assets, multi-moment items) + migration of the database rows; Unsorted dissolved; tests. **Done 2026-12-09.** Notes: the old `media` ids become the asset ids, so `media/<id>` backup entries stay valid; `importBackup` reads v7 and v8 backup databases; deleting a moment and removing items now keep the photos (dialogs and the PIN-lockout notice say so); Tag detail shows a last group "Gallery — Not in a moment" (items in no moment or only in locked moments; their item id is the negative asset id, and the viewer hides moment actions for them). Until phase 3, app-owned photos that leave every moment stay in the app folder and are visible only through Tag detail.
-2. Platform channel `moments/gallery` + permission + full / incremental sync + deletion handling (missing items, tag clean-up, snackbar).
-3. Capture to `DCIM/Camera` + in-app picker + one-time file move to `Pictures/moments`.
-4. Home Gallery tab: Days / Months / Tags / Albums, sort, select, bulk tag sheet, viewer panel, Tag detail Gallery group; Tags tab removed.
-5. Gallery search (start, suggestions, results, narrow down, recent).
-6. Backup v2 + restore re-match + result screen; texts (Settings, lock, remove items, delete moment).
+2. Platform channel `moments/gallery` + permission + full / incremental sync + deletion handling (missing items, tag clean-up, snackbar). **Done 2026-12-09.** Notes: `lib/data/gallery/gallery_channel.dart` (interface + Android implementation), `lib/data/gallery/gallery_sync.dart` (serialized sync, started once at app start, again on resume and on debounced gallery change events), `GalleryChannel.kt`. Upserts use UPDATE + INSERT OR IGNORE because Android 8–10 ship SQLite < 3.24 (no `ON CONFLICT … DO UPDATE`). There is no permission screen until phase 4: to try phase 2 on a phone, grant "Photos and videos" in Android Settings › Apps › moments. Android 10+ accepts photos only under `DCIM/` or `Pictures/` and videos only under `DCIM/` or `Movies/`, so the one-time move (phase 3) puts photos into `Pictures/moments` and videos into `Movies/moments` — both show as the album "moments". On Android 13 with only one of photos/videos allowed, access counts as partial (no deletion handling). On Android 8–9 the permission request also asks for storage write access, needed to add files to the gallery.
+3. Capture to `DCIM/Camera` + in-app picker + one-time file move to `Pictures/moments`. **Done 2026-12-09.** Notes: `lib/data/gallery/media_source.dart` gives one way to show or read a photo whether it is an app file or a gallery item (`GalleryImage` loads thumbnails / full photos through the channel; videos play from their `content://` uri). `captureToGallery` keeps the shot as an app file if the gallery refuses it (e.g. Android 8–9 without storage access). The move puts videos into `Movies/moments` (see phase 2 notes), runs one item at a time (copy → size check → link → delete the app file) and returns `false` on the first failure, to retry at the next start. Until phase 6, a backup file contains only the photos still in the app folder — the pull request is merged only after phase 6.
+4. Home Gallery tab: Days / Months / Tags / Albums, sort, select, bulk tag sheet, viewer panel, Tag detail Gallery group; Tags tab removed. **Done 2026-12-09.** Notes: code in `lib/features/gallery/` (tab, access, feed, grid screen for an album / Untagged, sort sheet, selection, tag-many and add-to-moment sheets); the viewer's bottom panel (tags, In moments, Add to moment, file info) works for gallery items and moment items alike and can be collapsed. The tag-many sheet saves each tap at once (Done only closes it). Texts added without a board: "Allow access to photos in your phone's settings." (permission denied for good), empty states ("No photos or videos here yet.", "No tags yet.", "Every photo and video has a tag."), "Could not add. Please try again.". A changed gallery access (e.g. more photos allowed) triggers a full scan. The video play badge stays centred on tiles, as in the moment grids.
+5. Gallery search (start, suggestions, results, narrow down, recent). **Done 2026-12-09.** Notes: `lib/features/gallery/gallery_search.dart` + `gallery_search_widgets.dart`; the data side (`searchAssets`, `searchCount`, `searchSuggestions`, `narrowDown`, `recentSearches`) is in the repository. A word becomes a chip when it is tapped as a suggestion, or on space / the keyboard's search key when exactly one suggestion fits or one matches exactly; backspace on empty text removes the last chip. A chip matches only its own kind (tag, moment, album, month, year): a word that fits several kinds offers each kind as its own suggestion, instead of one chip that matches any of them. Typing 3+ letters of "untagged" / "videos" also offers those shortcuts. Recent searches ignore the order of the words. Suggestions only offer moments, tags and albums that have photos.
+6. Backup v2 + restore re-match + result screen; texts (Settings, lock, remove items, delete moment). **Done 2026-12-10.** Notes: the backup writer did not change — the file simply holds the database (with the gallery links) and the app's own files. Restore asks for gallery access right before it starts, syncs the gallery, links each backed-up photo (see Backup) and shows "Restore finished" with "Found in your gallery X of Y". Replace keeps the gallery index; tags of the backup that no restored item uses are dropped. A v1 backup's photos come back as app files and move into the gallery at the next start, reusing a gallery copy with the same name + size instead of saving a second one. Texts added without a board: the singular missing line ("1 photo or video is not on this phone…"), the Restore subtitle "Moments, tags, diary pages, stickers, voice notes, PINs and the links to your photos and videos come back.", Home "Bring back your moments, tags and photo links from a backup file."
 
 ## How to verify
 **Phase 1**
@@ -323,7 +323,7 @@ Open points found while writing this spec, settled with defaults by Claude (2026
 - **Tag detail and locked moments:** a locked moment's items with the tag appear in the **Gallery** group; the locked moment's name is never shown.
 - **Months and Albums views:** Months = the Days grid with month headers ("December 2026"). Albums = 2-column album cards (2 × 2 mosaic, album name, count), like Gallery › Tags. The segmented control stays Days · Tags · Albums; Months is chosen in the Sort and group sheet (the segment then shows Days as active).
 - **Search details:** month names need at least 3 letters ("dec"); a word that matches several kinds becomes one chip with the icon of the first kind in this order: tag, moment, album, date; no result: "Nothing matches these words" + "Remove a word to see more."
-- **Fingerprints:** computed in the background after each sync for assets that have a tag or a moment link and no fingerprint yet, and checked before a backup snapshot.
+- **Fingerprints:** not used in v1 (see Schema v8); matching uses MediaStore id, name, size and date taken.
 - **Merge restore of a v1 file:** before a v1 photo is written into `Pictures/moments`, the gallery index is checked for the same size + SHA-256 of the first 64 KB; a match is linked instead of inserted again.
 - **Restore without permission:** the restore screen asks for gallery access first; without it the restore still runs, items show as Missing, and the re-match runs at the first full sync after access is granted.
 - **`moments.is_unsorted`:** not dropped; the column stays and is always 0 from v8 on (no table rebuild with cascading foreign keys).

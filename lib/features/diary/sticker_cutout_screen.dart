@@ -1,9 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app.dart';
+import '../../data/gallery/media_source.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../theme.dart';
@@ -12,9 +13,11 @@ import '../../theme.dart';
 /// cutout). Works fully offline: the cutout is rendered with dart:ui into a
 /// transparent PNG, optionally with a white sticker outline.
 class StickerCutoutScreen extends StatefulWidget {
-  const StickerCutoutScreen({super.key, required this.photoPath});
+  const StickerCutoutScreen({super.key, required this.photo});
 
-  final String photoPath;
+  /// The photo to cut from: an app file or a photo of the phone's gallery
+  /// (spec 022).
+  final MediaItem photo;
 
   @override
   State<StickerCutoutScreen> createState() => _StickerCutoutScreenState();
@@ -46,7 +49,18 @@ class _StickerCutoutScreenState extends State<StickerCutoutScreen> {
   }
 
   Future<void> _decode() async {
-    final bytes = await File(widget.photoPath).readAsBytes();
+    final photo = widget.photo;
+    final bytes = await mediaBytes(
+      path: photo.path,
+      storeId: photo.storeId,
+      type: photo.type,
+    );
+    if (bytes == null) {
+      if (!mounted) return;
+      showAppMessage('This photo is no longer on your phone.');
+      Navigator.of(context).pop();
+      return;
+    }
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     final descriptor = await ui.ImageDescriptor.encoded(buffer);
     final longest = math.max(descriptor.width, descriptor.height);

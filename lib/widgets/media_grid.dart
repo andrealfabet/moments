@@ -2,10 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../features/media/media_viewer_screen.dart';
+import '../features/media/missing_item_sheet.dart';
 import '../theme.dart';
 import 'media_thumb.dart';
 
 /// 3-column sliver grid of media; tap opens the viewer at that item.
+///
+/// Missing items (deleted from the phone's gallery, spec 022) show a
+/// "Missing" tile; a tap opens the missing item sheet, and the viewer pages
+/// only through the items that are not missing.
 ///
 /// Multi-select (spec 016): pass [selection] (ids of the selected items) to
 /// put the grid in selection mode; then a tap calls [onToggle] instead of
@@ -44,24 +49,29 @@ class MediaGrid extends StatelessWidget {
       itemBuilder: (context, i) {
         final item = items[i];
         final selected = selection?.contains(item.id) ?? false;
-        final thumb = MediaThumb(path: item.path, type: item.type, radius: 4);
+        final thumb = MediaThumb(
+          path: item.path,
+          type: item.type,
+          storeId: item.storeId,
+          radius: 4,
+          missing: item.missing,
+        );
         return Semantics(
           button: true,
           selected: selection == null ? null : selected,
-          label: switch (item.type) {
-            MediaType.photo => 'Photo',
-            MediaType.video => 'Video',
-            MediaType.file => 'File',
-          },
+          label: item.missing
+              ? missingSemanticLabel
+              : switch (item.type) {
+                  MediaType.photo => 'Photo',
+                  MediaType.video => 'Video',
+                  MediaType.file => 'File',
+                },
           child: GestureDetector(
             onTap: selection != null
                 ? () => onToggle?.call(item)
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          MediaViewerScreen(items: items, initialIndex: i),
-                    ),
-                  ),
+                : item.missing
+                ? () => showMissingItemSheet(context, item)
+                : () => _openViewer(context, item),
             onLongPress: onLongPress == null
                 ? null
                 : () => onLongPress!.call(item),
@@ -71,6 +81,23 @@ class MediaGrid extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// Opens the viewer at [item], paging through the items that are not
+  /// missing (spec 022).
+  void _openViewer(BuildContext context, MediaItem item) {
+    final viewable = [
+      for (final m in items)
+        if (!m.missing) m,
+    ];
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaViewerScreen(
+          items: viewable,
+          initialIndex: viewable.indexOf(item),
+        ),
+      ),
     );
   }
 }

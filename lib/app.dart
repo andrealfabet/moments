@@ -26,8 +26,18 @@ class MomentsApp extends StatelessWidget {
 }
 
 /// Shows a short message from anywhere (e.g. after popping routes).
-void showAppMessage(String text) {
+/// [action] adds a button with that label that just closes the message.
+void showAppMessage(String text, {String? action}) {
   rootMessengerKey.currentState
     ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: action == null
+            ? null
+            : SnackBarAction(label: action, onPressed: () {}),
+        // Still closes by itself; the button is a shortcut.
+        persist: false,
+      ),
+    );
 }

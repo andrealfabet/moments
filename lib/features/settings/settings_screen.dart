@@ -118,10 +118,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'One encrypted file with all moments, tags, photos, '
-                    'videos, diary pages and voice notes. Save it outside '
-                    'moments — Download, an SD card or a cloud drive app — so '
-                    'it survives uninstalling.',
+                    'One small encrypted file with all moments, tags, diary '
+                    'pages and voice notes, plus a link to each photo and '
+                    "video. The photos and videos stay in your phone's "
+                    "gallery — keep them safe with your gallery's cloud "
+                    'backup. Save the file outside moments, e.g. in Download '
+                    'or a cloud drive app.',
                     style: TextStyle(fontSize: 13, height: 1.5, color: muted),
                   ),
                 ],

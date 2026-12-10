@@ -8,6 +8,8 @@ import '../../data/backup/backup_format.dart';
 import '../../data/backup/backup_io.dart';
 import '../../data/backup/backup_service.dart';
 import '../../data/database.dart';
+import '../../data/gallery/gallery_channel.dart';
+import '../../data/gallery/media_source.dart';
 import '../../data/repository.dart';
 import 'backup_widgets.dart';
 
@@ -242,14 +244,19 @@ class BackupProgressScreen extends StatefulWidget {
     required this.subtitle,
     required this.run,
     this.popToFirst = false,
+    this.finished,
   });
 
   final String title;
   final String subtitle;
   final BackupTask run;
 
-  /// After a restore: back to Home.
+  /// After a failed or cancelled restore: back to Home.
   final bool popToFirst;
+
+  /// When set, a successful [run] replaces this screen with the returned
+  /// screen instead of popping and showing the message.
+  final Widget Function()? finished;
 
   @override
   State<BackupProgressScreen> createState() => _BackupProgressScreenState();
@@ -268,10 +275,12 @@ class _BackupProgressScreenState extends State<BackupProgressScreen> {
 
   Future<void> _start() async {
     String message;
+    Widget? next;
     try {
       message = await widget.run((p) {
         if (mounted) setState(() => _progress = p);
       }, () => _cancelled);
+      next = widget.finished?.call();
     } on BackupCancelled {
       message = 'Cancelled — nothing was changed.';
     } on BackupFormatException catch (e) {
@@ -282,6 +291,13 @@ class _BackupProgressScreenState extends State<BackupProgressScreen> {
     _done = true;
     if (!mounted) return;
     final nav = Navigator.of(context);
+    if (next != null) {
+      final screen = next;
+      await nav.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => screen),
+      );
+      return;
+    }
     if (widget.popToFirst) {
       nav.popUntil((r) => r.isFirst);
     } else {
@@ -509,17 +525,21 @@ class _RestoreScreenState extends State<RestoreScreen> {
       replace = choice;
     }
     if (!mounted) return;
+    await _askGalleryAccess();
+    if (!mounted) return;
     _handedOver = true;
     final reader = _reader;
+    ImportResult? result;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => BackupProgressScreen(
           title: 'Restoring…',
           subtitle: 'Keep moments open until it is done.',
           popToFirst: true,
+          finished: () => RestoreFinishedScreen(result: result!),
           run: (onProgress, isCancelled) async {
             try {
-              final r = await BackupService.instance.restore(
+              final r = result = await BackupService.instance.restore(
                 reader: reader,
                 replace: replace,
                 onProgress: onProgress,
@@ -534,6 +554,19 @@ class _RestoreScreenState extends State<RestoreScreen> {
         ),
       ),
     );
+  }
+
+  /// Photos and videos are links into the phone's gallery (spec 022): ask
+  /// for access before restoring so they can be found. Whatever the answer,
+  /// the restore goes on (without access they show as missing).
+  Future<void> _askGalleryAccess() async {
+    try {
+      if (await galleryChannel.permissionState() == GalleryAccess.none) {
+        await galleryChannel.requestPermission();
+      }
+    } on Exception {
+      // No gallery channel or dialog: restore anyway.
+    }
   }
 
   @override
@@ -554,8 +587,8 @@ class _RestoreScreenState extends State<RestoreScreen> {
             const ScreenHeading(
               title: 'Restore',
               subtitle:
-                  'Moments, tags, photos, videos, diary pages, stickers, '
-                  'voice notes and PINs come back.',
+                  'Moments, tags, diary pages, stickers, voice notes, PINs '
+                  'and the links to your photos and videos come back.',
             ),
             Expanded(
               child: ListView(
@@ -682,6 +715,180 @@ class _RestoreScreenState extends State<RestoreScreen> {
                     : const Text('Restore'),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------------- restore finished
+
+/// Shown after a successful restore (spec 022): counts and how many of the
+/// linked photos and videos were found in this phone's gallery. **Done**
+/// goes back to where the restore started (Home or Settings).
+class RestoreFinishedScreen extends StatelessWidget {
+  const RestoreFinishedScreen({super.key, required this.result});
+
+  final ImportResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final r = result;
+    final total = r.galleryItems;
+    final found = r.galleryFound.clamp(0, total);
+    final missing = total - found;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: softFill(context),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.check,
+                            size: 30,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Restore finished',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontSize: 26,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${momentCount(r.moments)} · ${tagCount(r.tags)} · '
+                        '${diaryPageCount(r.pages)}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, color: muted),
+                      ),
+                      if (total > 0) ...[
+                        const SizedBox(height: 28),
+                        _GalleryFoundCard(
+                          found: found,
+                          total: total,
+                          missing: missing,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryFoundCard extends StatelessWidget {
+  const _GalleryFoundCard({
+    required this.found,
+    required this.total,
+    required this.missing,
+  });
+
+  final int found;
+  final int total;
+  final int missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border.all(color: scheme.outline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MergeSemantics(
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Found in your gallery',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${formatCount(found)} of ${formatCount(total)}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                minHeight: 8,
+                value: found / total,
+              ),
+            ),
+            if (missing > 0) ...[
+              const SizedBox(height: 14),
+              Text(
+                missing == 1
+                    ? '1 photo or video is not on this phone. It shows as '
+                          'missing in its moments — restore it to your '
+                          'gallery from your cloud backup and moments finds '
+                          'it on the next start.'
+                    : '${formatCount(missing)} photos and videos are not on '
+                          'this phone. They show as missing in their moments '
+                          '— restore them to your gallery from your cloud '
+                          'backup and moments finds them on the next start.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

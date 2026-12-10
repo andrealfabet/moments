@@ -249,7 +249,10 @@ class _PinScreenState extends State<PinScreen>
                       if (!_unlock) ...[
                         const SizedBox(height: 4),
                         Text(
-                          'There is no way to recover a forgotten PIN.',
+                          'There is no way to recover a forgotten PIN.\n\n'
+                          'The PIN hides this moment inside moments only. '
+                          "Its photos and videos stay visible in your phone's "
+                          'gallery.',
                           textAlign: TextAlign.center,
                           style: muted.copyWith(fontSize: 13),
                         ),
