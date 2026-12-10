@@ -4,6 +4,12 @@ String itemCount(int n) => n == 1 ? '1 item' : '$n items';
 /// "1 moment" / "3 moments".
 String momentCount(int n) => n == 1 ? '1 moment' : '$n moments';
 
+/// "1 tag" / "3 tags".
+String tagCount(int n) => n == 1 ? '1 tag' : '$n tags';
+
+/// "1 diary page" / "3 diary pages".
+String diaryPageCount(int n) => n == 1 ? '1 diary page' : '$n diary pages';
+
 /// "1 element" / "3 elements".
 String elementCount(int n) => n == 1 ? '1 element' : '$n elements';
 

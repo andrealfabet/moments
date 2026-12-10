@@ -472,7 +472,7 @@ class _RestoreCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Bring back your moments, tags and photos from a backup file.',
+              'Bring back your moments, tags and photo links from a backup file.',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.5,

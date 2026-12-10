@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../core/app_info.dart';
 import '../database.dart';
+import '../gallery/gallery_sync.dart';
 import '../repository.dart';
 import 'backup_format.dart';
 import 'backup_io.dart';
@@ -236,6 +237,10 @@ class BackupService {
       if (!await dbFile.exists()) {
         throw const BackupFormatException('The backup file is damaged.');
       }
+      // Restored photos are linked to this phone's gallery: index it first
+      // (does nothing without gallery access; then they show as missing and
+      // are linked by the first sync after access is granted).
+      await GallerySync.instance.sync();
       final source = await openDatabase(
         dbFile.path,
         readOnly: true,

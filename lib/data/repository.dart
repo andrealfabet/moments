@@ -1122,6 +1122,7 @@ class MomentsRepository {
         );
       }
       await batch.commit(noResult: true);
+      await _relinkRestored(txn);
     });
     // New or changed photos: open Gallery views reload.
     _changed();
@@ -1627,25 +1628,37 @@ class MomentsRepository {
     _changed();
   }
 
-  /// A gallery item in [folder] (e.g. `Pictures/moments`) with this file
-  /// name and size that no moment or tag uses yet — the copy an interrupted
-  /// one-time move already saved (spec 022).
+  /// A gallery item with this file name and size: first an unused one in
+  /// [folder] (e.g. `Pictures/moments`) — the copy an interrupted one-time
+  /// move already saved — else any one, e.g. the gallery copy of a photo an
+  /// old backup brought back (spec 022). Linking to it avoids a second copy.
   Future<GalleryRow?> galleryRowLike({
     required String name,
     required int size,
     required String folder,
   }) async {
     final db = await _database;
-    final rows = await db.rawQuery(
+    var rows = await db.rawQuery(
       '''
       SELECT a.* FROM assets a
       WHERE a.source = 'gallery' AND a.display_name = ? AND a.size = ?
         AND a.relative_path LIKE ? AND a.missing_since IS NULL
+        AND a.store_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM media m WHERE m.asset_id = a.id)
         AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id)
       LIMIT 1''',
       [name, size, '$folder%'],
     );
+    if (rows.isEmpty) {
+      rows = await db.rawQuery(
+        '''
+        SELECT a.* FROM assets a
+        WHERE a.source = 'gallery' AND a.display_name = ? AND a.size = ?
+          AND a.missing_since IS NULL AND a.store_id IS NOT NULL
+        LIMIT 1''',
+        [name, size],
+      );
+    }
     if (rows.isEmpty) return null;
     final r = rows.first;
     return GalleryRow(
@@ -2167,6 +2180,8 @@ class MomentsRepository {
     final oldFiles = <String>[];
     var addedMoments = 0;
     var addedItems = 0;
+    var galleryItems = 0;
+    var galleryFound = 0;
 
     await db.transaction((txn) async {
       final index = _ContentIndex();
@@ -2188,13 +2203,19 @@ class MomentsRepository {
           'asset_tags',
           'voice_notes',
           'media',
-          'assets',
           'tags',
           'stickers',
           'moments',
         ]) {
           await txn.delete(table);
         }
+        // The gallery index is not moments' data: it stays, so restored
+        // photos can be linked to it. App files and missing items go.
+        await txn.delete(
+          'assets',
+          where:
+              "source = 'app' OR store_id IS NULL OR missing_since IS NOT NULL",
+        );
       } else {
         for (final (table, kind, where) in const [
           ('assets', 'media', "source = 'app' AND path IS NOT NULL"),
@@ -2298,10 +2319,38 @@ class MomentsRepository {
         }
       }
 
-      // Assets: app-owned files only (gallery assets come with phase 6).
+      // Assets. Gallery items are linked to the same photo in this phone's
+      // gallery (spec 022): the same MediaStore id with the same name and
+      // size, else the same name + size + date taken, else name + size. Not
+      // found → kept as missing with their tags; the next sync links them
+      // when the photo shows up (e.g. restored from a cloud backup).
       final assetMap = <int, int>{};
       for (final a in srcAssets) {
         final id = a['id'] as int;
+        if (a['source'] == 'gallery') {
+          galleryItems++;
+          final local = await _matchGalleryAsset(txn, a);
+          if (local != null) {
+            assetMap[id] = local;
+            galleryFound++;
+          } else {
+            assetMap[id] = await txn.insert('assets', {
+              'source': 'gallery',
+              'type': a['type'],
+              'mime': a['mime'],
+              'display_name': a['display_name'],
+              'album': a['album'],
+              'relative_path': a['relative_path'],
+              'taken_at': a['taken_at'] ?? _now,
+              'date_modified': a['date_modified'],
+              'size': a['size'],
+              'missing_since': _now,
+              'created_at': a['created_at'] ?? _now,
+            });
+          }
+          step();
+          continue;
+        }
         final from = staged('media', id);
         if (a['source'] != 'app' || !await File(from).exists()) {
           step();
@@ -2439,6 +2488,9 @@ class MomentsRepository {
         await _fixCover(txn, localId);
       }
 
+      // Tags of the backup that no restored item uses.
+      await _deleteUnusedTags(txn);
+
       // Preferences the phone does not have yet (not the backup bookkeeping).
       for (final s in srcSettings) {
         final key = s['key'] as String;
@@ -2468,7 +2520,110 @@ class MomentsRepository {
       items: srcItems.where((m) => m['moment_id'] != null).length,
       addedMoments: addedMoments,
       addedItems: addedItems,
+      tags: srcTags.length,
+      pages: srcMoments.where((m) => (m['notes'] as String?) != null).length,
+      galleryItems: galleryItems,
+      galleryFound: galleryFound,
     );
+  }
+
+  /// The local gallery asset a backed-up gallery item [a] is, if any.
+  Future<int?> _matchGalleryAsset(
+    DatabaseExecutor txn,
+    Map<String, Object?> a,
+  ) async {
+    final name = a['display_name'];
+    final size = a['size'];
+    if (name == null || size == null) return null;
+    for (final (where, args) in [
+      ('store_id = ?', [a['store_id']]),
+      ('taken_at = ?', [a['taken_at']]),
+      ('1 = 1', const <Object?>[]),
+    ]) {
+      if (args.isNotEmpty && args.first == null) continue;
+      final rows = await txn.query(
+        'assets',
+        columns: ['id'],
+        where:
+            "source = 'gallery' AND store_id IS NOT NULL "
+            'AND missing_since IS NULL AND display_name = ? AND size = ? '
+            'AND $where',
+        whereArgs: [name, size, ...args],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return rows.first['id'] as int;
+    }
+    return null;
+  }
+
+  /// Links restored items that were missing (no MediaStore id) to gallery
+  /// items with the same name and size that a sync has just indexed: their
+  /// moment links and tags move onto the gallery item (spec 022).
+  Future<int> _relinkRestored(DatabaseExecutor txn) async {
+    final pairs = await txn.rawQuery("""
+      SELECT r.id AS restored, g.id AS gallery FROM assets r
+      JOIN assets g ON g.source = 'gallery' AND g.store_id IS NOT NULL
+        AND g.missing_since IS NULL AND g.display_name = r.display_name
+        AND g.size = r.size AND g.id != r.id
+      WHERE r.source = 'gallery' AND r.store_id IS NULL
+        AND r.missing_since IS NOT NULL
+      GROUP BY r.id""");
+    final moments = <int>{};
+    for (final p in pairs) {
+      final from = p['restored'] as int;
+      final to = p['gallery'] as int;
+      await txn.rawInsert(
+        'INSERT OR IGNORE INTO asset_tags (asset_id, tag_id) '
+        'SELECT ?, tag_id FROM asset_tags WHERE asset_id = ?',
+        [to, from],
+      );
+      for (final r in await txn.query(
+        'media',
+        columns: ['moment_id'],
+        where: 'asset_id = ? AND moment_id IS NOT NULL',
+        whereArgs: [from],
+      )) {
+        moments.add(r['moment_id'] as int);
+      }
+      await txn.rawUpdate(
+        'UPDATE OR IGNORE media SET asset_id = ? WHERE asset_id = ?',
+        [to, from],
+      );
+      // Links that would duplicate one the moment already has: keep the
+      // existing one and point diary page / cover at it.
+      for (final r in await txn.rawQuery(
+        'SELECT d.id AS dup, k.id AS keep, d.moment_id FROM media d '
+        'JOIN media k ON k.moment_id = d.moment_id AND k.asset_id = ? '
+        'WHERE d.asset_id = ?',
+        [to, from],
+      )) {
+        await txn.rawUpdate(
+          'UPDATE moments SET cover_media_id = ? WHERE cover_media_id = ?',
+          [r['keep'], r['dup']],
+        );
+        final notes = await txn.query(
+          'moments',
+          columns: ['notes'],
+          where: 'id = ?',
+          whereArgs: [r['moment_id']],
+        );
+        await txn.update(
+          'moments',
+          {
+            'notes': remapMediaIdsJson(notes.first['notes'] as String?, {
+              r['dup'] as int: r['keep'] as int,
+            }),
+          },
+          where: 'id = ?',
+          whereArgs: [r['moment_id']],
+        );
+      }
+      await txn.delete('assets', where: 'id = ?', whereArgs: [from]);
+    }
+    for (final m in moments) {
+      await _fixCover(txn, m);
+    }
+    return pairs.length;
   }
 }
 
@@ -2494,7 +2649,22 @@ class ImportResult {
     required this.items,
     required this.addedMoments,
     required this.addedItems,
+    this.tags = 0,
+    this.pages = 0,
+    this.galleryItems = 0,
+    this.galleryFound = 0,
   });
+
+  /// Tags and diary pages in the backup.
+  final int tags;
+  final int pages;
+
+  /// Photos and videos of the phone's gallery the backup links to, and how
+  /// many of them were found on this phone (spec 022).
+  final int galleryItems;
+  final int galleryFound;
+
+  int get galleryMissing => galleryItems - galleryFound;
 
   /// Moments and items in the backup.
   final int moments;
