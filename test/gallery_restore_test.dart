@@ -376,10 +376,11 @@ void main() {
         size: 600,
         takenAt: 3000,
       );
-      // No name → cannot be matched → missing.
+      // No name → cannot be matched → missing. (Its own MediaStore id: a
+      // backup, like the phone, has each id once.)
       await backedUp(
         'NoName',
-        storeId: 12,
+        storeId: 14,
         name: null,
         size: 600,
         takenAt: 3000,

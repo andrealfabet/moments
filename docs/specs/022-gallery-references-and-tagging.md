@@ -335,4 +335,4 @@ Later phases: documents through a SAF folder; on-device auto-tag suggestions (ML
 ## Fix history
 | Date | Problem | Fix |
 |---|---|---|
-| — | — | — |
+| 2026-12-10 | CI after merging PR #3: `gallery_restore_test.dart` › match order failed with `UNIQUE constraint failed: assets.store_id` — the test's backup database held two items with the same MediaStore id (12), which a real backup cannot have | Test data fixed: the "NoName" item gets its own id (14). No app code changed |
